@@ -69,6 +69,63 @@ export interface Product {
   priceHistory: PricePoint[];
 }
 
+/** Stable identity for a store in the v2 public catalog. */
+export type StoreIdentityV2 =
+  | { kind: 'store_id'; value: string }
+  | { kind: 'domain'; value: string }
+  | { kind: 'unresolved'; storeName: string };
+
+export type AvailabilityV2 = 'in_stock' | 'out_of_stock' | 'preorder' | 'unknown';
+
+/**
+ * A product variant has only attributes that identify the variant. Price and
+ * availability remain properties of offers, which are scoped to a store.
+ */
+export interface ProductVariantV2 {
+  id: string;
+  productId: string;
+  size?: string;
+  color?: string;
+  sku?: string;
+  gtin13?: string;
+  identityConfidence: 'verified' | 'partial';
+}
+
+export interface CatalogPriceV2 {
+  amount: number;
+  currency: 'BRL';
+  confidence: 'unverified_legacy';
+}
+
+export interface CatalogOfferV2 {
+  id: string;
+  store: StoreIdentityV2;
+  storeName: string;
+  storeUrl: string;
+  /** Absent when the legacy record has no explicit, verified variant link. */
+  variantId?: string;
+  price: CatalogPriceV2 | null;
+  originalPrice?: CatalogPriceV2;
+  pixPrice?: CatalogPriceV2;
+  availability: AvailabilityV2;
+  availabilityConfidence: 'legacy_boolean_ambiguous';
+  /** Legacy sizes are retained as observations, not attributed to a variant. */
+  sizeObservation?: {
+    values: string[];
+    relationship: 'unlinked_legacy';
+    confidence: 'partial';
+  };
+  updatedAt: string;
+  /** Exact v1 payload retained so migration does not silently discard fields. */
+  legacyOffer: StoreOffer;
+}
+
+export interface CatalogProductV2 extends Omit<Product, 'offers'> {
+  schemaVersion: 2;
+  variants: ProductVariantV2[];
+  offers: CatalogOfferV2[];
+}
+
 export type QuickFilterKey =
   | 'all'
   | 'boardshort'
