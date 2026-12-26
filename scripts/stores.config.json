@@ -6,7 +6,7 @@
     "platform": "nuvemshop",
     "baseUrl": "https://lost.com.br",
     "enabled": true,
-    "maxPages": 4,
+    "maxPages": 30,
     "defaultUniverse": "surf"
   },
   {
@@ -16,7 +16,7 @@
     "platform": "nuvemshop",
     "baseUrl": "https://mcdbrasil.com",
     "enabled": true,
-    "maxPages": 4,
+    "maxPages": 30,
     "defaultUniverse": "skate"
   },
   {
@@ -25,7 +25,6 @@
     "platform": "universal-jsonld",
     "baseUrl": "https://www.surfalive.com.br",
     "enabled": true,
-    "maxProductUrls": 80,
     "defaultUniverse": "surf"
   },
   {
@@ -34,7 +33,7 @@
     "platform": "vtex",
     "baseUrl": "https://www.overboard.com.br",
     "enabled": true,
-    "maxPages": 4,
+    "maxPages": 30,
     "searchQueries": ["lost", "mcd", "okdok", "hurley", "volcom", "quiksilver", "rip curl", "rvca"],
     "defaultUniverse": "skate"
   },
@@ -44,7 +43,6 @@
     "platform": "climba",
     "baseUrl": "https://www.sessionstore.com.br",
     "enabled": true,
-    "maxProductUrls": 80,
     "defaultUniverse": "skate"
   },
   {
@@ -53,7 +51,6 @@
     "platform": "climba",
     "baseUrl": "https://www.rockcity.com.br",
     "enabled": true,
-    "maxProductUrls": 80,
     "defaultUniverse": "stoner-vintage"
   }
 ]

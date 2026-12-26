@@ -46,7 +46,6 @@ interface StoreTarget {
   baseUrl: string;
   enabled: boolean;
   maxPages?: number;
-  maxProductUrls?: number;
   searchQuery?: string;
   searchQueries?: string[];
   defaultUniverse?: Universe;
@@ -57,15 +56,23 @@ interface StoreMetrics {
   storeKey: string;
   platform: StorePlatform;
   itemsRead: number;
+  pagesRead: number;
+  productPagesRead: number;
+  productsFound: number;
   extracted: number;
   rejectedDataGuard: number;
+  rejectionReasons: Record<string, number>;
   approved: number;
+  mergedBySku: number;
+  mergedByName: number;
+  mergeExamples: string[];
   retainedFromSnapshot: number;
   connectionErrors: number;
   httpErrors: number;
   parseErrors: number;
   status: StoreRunStatus;
   notes: string[];
+  failedPages: string[];
   brandCounts: Record<string, number>;
 }
 
@@ -213,8 +220,6 @@ const REQUEST_TIMEOUT_MS = 16000;
 const REQUEST_DELAY_MS = 320;
 const CLIMBA_REQUEST_DELAY_MS = 750;
 const MAX_RETRIES = 3;
-const MAX_SITEMAP_DEPTH = 3;
-const MAX_SUB_SITEMAPS = 12;
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
@@ -271,7 +276,13 @@ function addNote(metrics: StoreMetrics, note: string) {
   }
 }
 
+function rejectData(metrics: StoreMetrics, reason: string) {
+  metrics.rejectedDataGuard++;
+  metrics.rejectionReasons[reason] = (metrics.rejectionReasons[reason] ?? 0) + 1;
+}
+
 function recordError(metrics: StoreMetrics, err: unknown, fallbackContext?: string) {
+  if (fallbackContext && metrics.failedPages.length < 40) metrics.failedPages.push(fallbackContext);
   if (err instanceof HttpError) {
     metrics.httpErrors++;
     addNote(metrics, `HTTP ${err.status}${fallbackContext ? ` (${fallbackContext})` : ''}`);
@@ -648,16 +659,13 @@ async function fetchSitemapXml(url: string): Promise<string> {
 async function fetchSitemapProductUrls(
   base: string,
   mode: 'climba' | 'universal-jsonld',
-  maxUrls: number,
   metrics: StoreMetrics,
 ): Promise<string[]> {
   const visited = new Set<string>();
   const productUrls: string[] = [];
   const seenProducts = new Set<string>();
-  let subSitemapFetches = 0;
-
   async function walk(sitemapUrl: string, depth: number): Promise<boolean> {
-    if (depth > MAX_SITEMAP_DEPTH || visited.has(sitemapUrl)) return false;
+    if (visited.has(sitemapUrl)) return false;
     visited.add(sitemapUrl);
 
     let xml = '';
@@ -668,6 +676,7 @@ async function fetchSitemapProductUrls(
       recordError(metrics, err, 'sub-sitemap');
       return false;
     }
+    metrics.pagesRead++;
 
     const isIndex = /<sitemapindex[\s>]/i.test(xml);
     const locs = extractXmlLocs(xml);
@@ -675,15 +684,16 @@ async function fetchSitemapProductUrls(
     if (isIndex) {
       for (const loc of locs) {
         if (!isValidHttpsUrl(loc)) continue;
-        if (subSitemapFetches >= MAX_SUB_SITEMAPS || productUrls.length >= maxUrls) break;
-        subSitemapFetches++;
+        if (productUrls.length > 0 && productUrls.length % 1000 === 0) {
+          console.log(`[HAZE collector] ${metrics.store}: ${productUrls.length} URLs de produto encontradas no sitemap.`);
+        }
         await sleep(REQUEST_DELAY_MS);
         await walk(loc, depth + 1);
       }
       return true;
     }
 
-    // Strict filter: only real product URLs matching target brands BEFORE applying maxUrls
+    // Keep every unique product URL for configured brands; no fixed URL cap.
     for (const loc of locs) {
       if (!isValidHttpsUrl(loc)) continue;
       if (!isProductUrl(loc, mode)) continue;
@@ -692,7 +702,6 @@ async function fetchSitemapProductUrls(
       if (seenProducts.has(clean)) continue;
       seenProducts.add(clean);
       productUrls.push(clean);
-      if (productUrls.length >= maxUrls) break;
     }
     return true;
   }
@@ -853,15 +862,23 @@ function createMetrics(store: StoreTarget): StoreMetrics {
     storeKey: normalizeText(store.name),
     platform: store.platform,
     itemsRead: 0,
+    pagesRead: 0,
+    productPagesRead: 0,
+    productsFound: 0,
     extracted: 0,
     rejectedDataGuard: 0,
+    rejectionReasons: {},
     approved: 0,
+    mergedBySku: 0,
+    mergedByName: 0,
+    mergeExamples: [],
     retainedFromSnapshot: 0,
     connectionErrors: 0,
     httpErrors: 0,
     parseErrors: 0,
     status: 'ok',
     notes: [],
+    failedPages: [],
     brandCounts: {},
   };
 }
@@ -888,7 +905,7 @@ const NUVEMSHOP_PRODUCT_DELAY_MS = 180;
 
 async function collectNuvemshop(target: StoreTarget, metrics: StoreMetrics): Promise<Product[]> {
   const base = target.baseUrl.replace(/\/+$/, '');
-  const maxPages = Math.max(1, target.maxPages ?? 4);
+  const maxPages = Math.max(1, target.maxPages ?? 30);
   const paths = ['/produtos/', '/outlet/'];
   const discovered: NuvemshopDiscovery[] = [];
   const seenUrls = new Set<string>();
@@ -911,6 +928,7 @@ async function collectNuvemshop(target: StoreTarget, metrics: StoreMetrics): Pro
         recordError(metrics, err, `${listPath}?page=${page}`);
         break;
       }
+      metrics.pagesRead++;
 
       const $ = cheerio.load(html);
       const cards = $('.js-item-product, [data-product-id]');
@@ -921,19 +939,23 @@ async function collectNuvemshop(target: StoreTarget, metrics: StoreMetrics): Pro
       cards.each((_, el) => {
         const card = $(el);
         const cardText = normalizeText(card.text());
-        if (cardText.includes('esgotado') || card.find('.label-no-stock, .js-item-stock-out').length > 0) {
-          metrics.itemsRead++;
-          metrics.rejectedDataGuard++;
-          return;
-        }
-
         const linkEl = card.find('a.js-product-item-link, a.item-link, a[href*="/produtos/"]').first();
         const rawStoreUrl = resolveHttpsUrl(linkEl.attr('href'), base);
         const storeUrl = stripUrlQueryAndHash(rawStoreUrl) || rawStoreUrl;
-        if (!storeUrl || !isValidHttpsUrl(storeUrl) || seenUrls.has(storeUrl)) return;
-
+        if (!storeUrl || !isValidHttpsUrl(storeUrl)) {
+          rejectData(metrics, 'vitrine sem URL de produto https válida');
+          return;
+        }
+        if (seenUrls.has(storeUrl)) return;
         seenUrls.add(storeUrl);
         addedOnPage++;
+        metrics.productsFound++;
+
+        if (cardText.includes('esgotado') || card.find('.label-no-stock, .js-item-stock-out').length > 0) {
+          metrics.itemsRead++;
+          rejectData(metrics, 'esgotado na vitrine');
+          return;
+        }
 
         const fallbackName = stripHtml(
           card.find('.js-item-name, .item-name, h2, h3').first().text() || linkEl.attr('title'),
@@ -963,13 +985,14 @@ async function collectNuvemshop(target: StoreTarget, metrics: StoreMetrics): Pro
     metrics.itemsRead++;
     try {
       const html = await fetchText(entry.url);
+      metrics.productPagesRead++;
       const $ = cheerio.load(html);
 
       const canonicalRaw = $('link[rel="canonical"]').attr('href');
       const storeUrl =
         stripUrlQueryAndHash(resolveHttpsUrl(canonicalRaw, base)) || entry.url;
       if (!isValidHttpsUrl(storeUrl)) {
-        metrics.rejectedDataGuard++;
+        rejectData(metrics, 'URL canônica inválida');
         return;
       }
 
@@ -978,7 +1001,7 @@ async function collectNuvemshop(target: StoreTarget, metrics: StoreMetrics): Pro
         stripHtml($('meta[property="og:title"]').attr('content')) ||
         entry.fallbackName;
       if (!name) {
-        metrics.rejectedDataGuard++;
+        rejectData(metrics, 'nome ausente');
         return;
       }
 
@@ -998,7 +1021,7 @@ async function collectNuvemshop(target: StoreTarget, metrics: StoreMetrics): Pro
           ? slideImg
           : entry.fallbackImageUrl;
       if (!isValidImageUrl(imageUrl)) {
-        metrics.rejectedDataGuard++;
+        rejectData(metrics, 'imagem ausente ou inválida');
         return;
       }
 
@@ -1092,7 +1115,7 @@ async function collectNuvemshop(target: StoreTarget, metrics: StoreMetrics): Pro
 
       const sizesAvailable = sortSizes(Array.from(sizeSet));
       if (price <= 0 || sizesAvailable.length === 0) {
-        metrics.rejectedDataGuard++;
+        rejectData(metrics, price <= 0 ? 'preço ausente/inválido' : 'sem tamanho em estoque confirmado');
         return;
       }
 
@@ -1154,19 +1177,20 @@ async function collectNuvemshop(target: StoreTarget, metrics: StoreMetrics): Pro
 // --- Adapter 2: Universal JSON-LD (sitemap.xml/.xml.gz recursivo + JSON-LD + fallback Wake/Fbits) ---
 async function collectUniversalJsonLd(target: StoreTarget, metrics: StoreMetrics): Promise<Product[]> {
   const base = target.baseUrl.replace(/\/+$/, '');
-  const maxUrls = Math.max(5, target.maxProductUrls ?? 80);
   const now = new Date();
   const updatedAt = formatNowTag(now);
   const monthTag = formatMonthTag(now);
   const lastVerifiedAt = now.toISOString();
 
-  const productUrls = await fetchSitemapProductUrls(base, 'universal-jsonld', maxUrls, metrics);
+  const productUrls = await fetchSitemapProductUrls(base, 'universal-jsonld', metrics);
+  metrics.productsFound = productUrls.length;
   const collected: Product[] = [];
 
   for (const pUrl of productUrls) {
     metrics.itemsRead++;
     try {
       const html = await fetchText(pUrl);
+      metrics.productPagesRead++;
       const $ = cheerio.load(html);
       const ldProducts: Record<string, unknown>[] = [];
       let jsonLdParseFailed = false;
@@ -1187,7 +1211,7 @@ async function collectUniversalJsonLd(target: StoreTarget, metrics: StoreMetrics
           metrics.parseErrors++;
           addNote(metrics, 'JSON-LD malformado em página de produto');
         } else {
-          metrics.rejectedDataGuard++;
+          rejectData(metrics, 'sem JSON-LD Product');
           addNote(metrics, 'Produto sem JSON-LD @type:Product');
         }
         continue;
@@ -1195,7 +1219,7 @@ async function collectUniversalJsonLd(target: StoreTarget, metrics: StoreMetrics
 
       const name = typeof ld.name === 'string' ? stripHtml(ld.name) : '';
       if (!name) {
-        metrics.rejectedDataGuard++;
+        rejectData(metrics, 'nome ausente');
         continue;
       }
 
@@ -1214,7 +1238,7 @@ async function collectUniversalJsonLd(target: StoreTarget, metrics: StoreMetrics
           : '';
       const imageUrl = resolveHttpsUrl(rawImg, base);
       if (!isValidImageUrl(imageUrl)) {
-        metrics.rejectedDataGuard++;
+        rejectData(metrics, 'imagem ausente ou inválida');
         addNote(metrics, 'Produto descartado por imagem inválida');
         continue;
       }
@@ -1318,7 +1342,7 @@ async function collectUniversalJsonLd(target: StoreTarget, metrics: StoreMetrics
 
       const sizesAvailable = sortSizes(Array.from(sizeSet));
       if (!Number.isFinite(minPrice) || minPrice <= 0 || sizesAvailable.length === 0) {
-        metrics.rejectedDataGuard++;
+        rejectData(metrics, !Number.isFinite(minPrice) || minPrice <= 0 ? 'sem oferta em estoque/preço válido' : 'sem tamanho identificável em estoque');
         addNote(
           metrics,
           !Number.isFinite(minPrice) || minPrice <= 0
@@ -1369,19 +1393,20 @@ async function collectUniversalJsonLd(target: StoreTarget, metrics: StoreMetrics
 // --- Adapter 3: Climba Commerce (Session Store, Rock City) ---
 async function collectClimba(target: StoreTarget, metrics: StoreMetrics): Promise<Product[]> {
   const base = target.baseUrl.replace(/\/+$/, '');
-  const maxUrls = Math.max(5, target.maxProductUrls ?? 80);
   const now = new Date();
   const updatedAt = formatNowTag(now);
   const monthTag = formatMonthTag(now);
   const lastVerifiedAt = now.toISOString();
 
-  const productUrls = await fetchSitemapProductUrls(base, 'climba', maxUrls, metrics);
+  const productUrls = await fetchSitemapProductUrls(base, 'climba', metrics);
+  metrics.productsFound = productUrls.length;
   const collected: Product[] = [];
 
   for (const pUrl of productUrls) {
     metrics.itemsRead++;
     try {
       const html = await fetchText(pUrl);
+      metrics.productPagesRead++;
       const $ = cheerio.load(html);
 
       // Clean canonical URL (removes ?c=...&t=... variant params to prevent duplicate offers)
@@ -1389,7 +1414,7 @@ async function collectClimba(target: StoreTarget, metrics: StoreMetrics): Promis
       const canonicalUrl = stripUrlQueryAndHash(resolveHttpsUrl(canonicalRaw, base));
       const storeUrl = canonicalUrl || stripUrlQueryAndHash(pUrl);
       if (!isValidHttpsUrl(storeUrl)) {
-        metrics.rejectedDataGuard++;
+        rejectData(metrics, 'URL canônica inválida');
         continue;
       }
 
@@ -1411,7 +1436,7 @@ async function collectClimba(target: StoreTarget, metrics: StoreMetrics): Promis
           metrics.parseErrors++;
           addNote(metrics, 'JSON-LD malformado em página Climba');
         } else {
-          metrics.rejectedDataGuard++;
+          rejectData(metrics, 'sem JSON-LD Product');
           addNote(metrics, 'Produto Climba sem JSON-LD @type:Product');
         }
         continue;
@@ -1419,7 +1444,7 @@ async function collectClimba(target: StoreTarget, metrics: StoreMetrics): Promis
 
       const name = typeof ld.name === 'string' ? stripHtml(ld.name) : '';
       if (!name) {
-        metrics.rejectedDataGuard++;
+        rejectData(metrics, 'nome ausente');
         continue;
       }
 
@@ -1438,7 +1463,7 @@ async function collectClimba(target: StoreTarget, metrics: StoreMetrics): Promis
           : '';
       const imageUrl = resolveHttpsUrl(rawImg, base);
       if (!isValidImageUrl(imageUrl)) {
-        metrics.rejectedDataGuard++;
+        rejectData(metrics, 'imagem ausente ou inválida');
         addNote(metrics, 'Produto Climba sem imagem https válida');
         continue;
       }
@@ -1468,7 +1493,7 @@ async function collectClimba(target: StoreTarget, metrics: StoreMetrics): Promis
       }
 
       if (ldExplicitlyOutOfStock) {
-        metrics.rejectedDataGuard++;
+        rejectData(metrics, 'esgotado conforme JSON-LD');
         continue;
       }
 
@@ -1520,7 +1545,7 @@ async function collectClimba(target: StoreTarget, metrics: StoreMetrics): Promis
 
       const sizesAvailable = sortSizes(Array.from(sizeSet));
       if (sizesAvailable.length === 0) {
-        metrics.rejectedDataGuard++;
+        rejectData(metrics, 'sem tamanho em estoque confirmado');
         addNote(metrics, 'Produto Climba sem tamanhos com hasQuantityInStock=true');
         continue;
       }
@@ -1554,7 +1579,7 @@ async function collectClimba(target: StoreTarget, metrics: StoreMetrics): Promis
         pixPriceDom > 0 && /pix/i.test(pixText) && (regularPrice > pixPriceDom || oldPriceDom > pixPriceDom);
 
       if (!Number.isFinite(finalPrice) || finalPrice <= 0) {
-        metrics.rejectedDataGuard++;
+        rejectData(metrics, 'sem preço válido');
         addNote(metrics, 'Produto Climba sem preço válido > 0');
         continue;
       }
@@ -1601,7 +1626,7 @@ async function collectClimba(target: StoreTarget, metrics: StoreMetrics): Promis
 // --- Adapter 4: VTEX ---
 async function collectVtex(target: StoreTarget, metrics: StoreMetrics): Promise<Product[]> {
   const base = target.baseUrl.replace(/\/+$/, '');
-  const maxPages = Math.max(1, target.maxPages ?? 4);
+  const maxPages = Math.max(1, target.maxPages ?? 30);
   const pageSize = 50;
   const queries =
     Array.isArray(target.searchQueries) && target.searchQueries.length > 0
@@ -1615,6 +1640,7 @@ async function collectVtex(target: StoreTarget, metrics: StoreMetrics): Promise<
   const lastVerifiedAt = now.toISOString();
 
   for (const query of queries) {
+    const querySeenIds = new Set<string>();
     const searchSegment = query ? `/${encodeURIComponent(query)}` : '';
     for (let page = 0; page < maxPages; page++) {
       const url = `${base}/api/catalog_system/pub/products/search${searchSegment}?_from=${page * pageSize}&_to=${(page + 1) * pageSize - 1}`;
@@ -1625,19 +1651,26 @@ async function collectVtex(target: StoreTarget, metrics: StoreMetrics): Promise<
         recordError(metrics, err, `vtex ${query || 'all'} p${page + 1}`);
         break;
       }
+      metrics.pagesRead++;
       if (!Array.isArray(items) || items.length === 0) break;
+
+      let newProductsOnPage = 0;
 
       for (const vp of items) {
         const dedupeKey = vp.productId || vp.link || vp.productName || '';
+        if (!dedupeKey || querySeenIds.has(dedupeKey)) continue;
+        querySeenIds.add(dedupeKey);
+        newProductsOnPage++;
         if (dedupeKey && seenProductIds.has(dedupeKey)) continue;
         if (dedupeKey) seenProductIds.add(dedupeKey);
 
+        metrics.productsFound++;
         metrics.itemsRead++;
 
         const name = vp.productName?.trim();
         const storeUrl = stripUrlQueryAndHash(resolveHttpsUrl(vp.link, base)) || resolveHttpsUrl(vp.link, base);
         if (!name || !storeUrl) {
-          metrics.rejectedDataGuard++;
+          rejectData(metrics, 'VTEX sem nome ou URL');
           continue;
         }
 
@@ -1691,7 +1724,7 @@ async function collectVtex(target: StoreTarget, metrics: StoreMetrics): Promise<
 
         const sizesAvailable = sortSizes(Array.from(inStockSizes));
         if (!isValidImageUrl(imageUrl) || !Number.isFinite(minPrice) || minPrice <= 0 || sizesAvailable.length === 0) {
-          metrics.rejectedDataGuard++;
+          rejectData(metrics, 'VTEX sem imagem, preço ou tamanho em estoque');
           continue;
         }
 
@@ -1724,7 +1757,7 @@ async function collectVtex(target: StoreTarget, metrics: StoreMetrics): Promise<
         });
       }
 
-      if (items.length < pageSize) break;
+      if (newProductsOnPage === 0 || items.length < pageSize) break;
       await sleep(REQUEST_DELAY_MS);
     }
   }
@@ -1735,8 +1768,9 @@ async function collectVtex(target: StoreTarget, metrics: StoreMetrics): Promise<
 // --- Adapter 5: Shopify ---
 async function collectShopify(target: StoreTarget, metrics: StoreMetrics): Promise<Product[]> {
   const base = target.baseUrl.replace(/\/+$/, '');
-  const maxPages = Math.max(1, target.maxPages ?? 4);
+  const maxPages = Math.max(1, target.maxPages ?? 30);
   const collected: Product[] = [];
+  const seenProductIds = new Set<string>();
   const now = new Date();
   const updatedAt = formatNowTag(now);
   const monthTag = formatMonthTag(now);
@@ -1752,15 +1786,23 @@ async function collectShopify(target: StoreTarget, metrics: StoreMetrics): Promi
       break;
     }
     const items = Array.isArray(payload?.products) ? payload.products : [];
+    metrics.pagesRead++;
     if (items.length === 0) break;
 
+    let newProductsOnPage = 0;
+
     for (const sp of items) {
+      const productKey = String(sp.id ?? sp.handle ?? sp.title ?? '');
+      if (!productKey || seenProductIds.has(productKey)) continue;
+      seenProductIds.add(productKey);
+      newProductsOnPage++;
+      metrics.productsFound++;
       metrics.itemsRead++;
       const name = sp.title?.trim();
       const imageUrl = resolveHttpsUrl(sp.images?.[0]?.src, base);
       const storeUrl = sp.handle ? `${base}/products/${sp.handle}` : '';
       if (!name || !isValidImageUrl(imageUrl) || !isValidHttpsUrl(storeUrl)) {
-        metrics.rejectedDataGuard++;
+        rejectData(metrics, 'Shopify sem nome, imagem ou URL válidos');
         continue;
       }
 
@@ -1798,7 +1840,7 @@ async function collectShopify(target: StoreTarget, metrics: StoreMetrics): Promi
 
       const sizesAvailable = sortSizes(Array.from(inStockSizes));
       if (!Number.isFinite(minPrice) || minPrice <= 0 || sizesAvailable.length === 0) {
-        metrics.rejectedDataGuard++;
+        rejectData(metrics, 'Shopify sem preço ou tamanho em estoque');
         continue;
       }
 
@@ -1828,7 +1870,7 @@ async function collectShopify(target: StoreTarget, metrics: StoreMetrics): Promi
       });
     }
 
-    if (items.length < 250) break;
+    if (newProductsOnPage === 0 || items.length < 250) break;
     await sleep(REQUEST_DELAY_MS);
   }
 
@@ -1867,6 +1909,28 @@ function getMergeKey(item: Product): string {
   const sku = normalizeText(item.sku ?? '').replace(/[^a-z0-9]/g, '');
   if (sku.length >= 5) return `sku::${normalizeText(item.brand).replace(/[^a-z0-9]/g, '')}::${sku}`;
   return `name::${normalizeProductKey(item.brand, item.name)}`;
+}
+
+function diagnoseMerges(items: Product[]) {
+  const firstByKey = new Map<string, Product>();
+  const summary = { bySku: 0, byName: 0, examples: [] as string[] };
+  for (const item of items) {
+    const key = getMergeKey(item);
+    const first = firstByKey.get(key);
+    if (!first) {
+      firstByKey.set(key, item);
+      continue;
+    }
+    const method = key.startsWith('sku::') ? 'SKU' : key.startsWith('name::') ? 'nome' : 'GTIN';
+    if (method === 'SKU') summary.bySku++;
+    if (method === 'nome') summary.byName++;
+    if (summary.examples.length < 10 && method !== 'GTIN') {
+      const firstStore = first.offers?.[0]?.storeName ?? 'loja desconhecida';
+      const nextStore = item.offers?.[0]?.storeName ?? 'loja desconhecida';
+      summary.examples.push(`${method}: "${first.name}" (${firstStore}) + "${item.name}" (${nextStore})`);
+    }
+  }
+  return summary;
 }
 
 function mergePriceHistory(
@@ -2118,6 +2182,7 @@ function getArgValue(flag: string): string | undefined {
 }
 
 async function main() {
+  const runStartedAt = Date.now();
   const dryRun = process.argv.includes('--dry-run');
   const configPath = path.resolve(getArgValue('--config') ?? 'scripts/stores.config.json');
   const outPath = path.resolve(getArgValue('--out') ?? 'public/catalog.json');
@@ -2137,6 +2202,7 @@ async function main() {
 
   const combinedForMerge: Product[] = [];
   const report: StoreMetrics[] = [];
+  const allFreshItems: Product[] = [];
 
   for (const store of enabledStores) {
     const metrics = createMetrics(store);
@@ -2160,6 +2226,11 @@ async function main() {
     }
 
     metrics.extracted = items.length;
+    allFreshItems.push(...items);
+    const mergeDiagnostics = diagnoseMerges(items);
+    metrics.mergedBySku = mergeDiagnostics.bySku;
+    metrics.mergedByName = mergeDiagnostics.byName;
+    metrics.mergeExamples = mergeDiagnostics.examples;
 
     // Validate this store's fresh batch individually through the Data Guard
     const storeCheck = mergeAndGuard(items);
@@ -2201,7 +2272,7 @@ async function main() {
     }
 
     console.log(
-      `  -> lidos=${metrics.itemsRead} | extraídos=${metrics.extracted} | desc.guard=${metrics.rejectedDataGuard} | aprovados=${metrics.approved} | retidos=${metrics.retainedFromSnapshot} | status=${metrics.status}`,
+      `  -> páginas=${metrics.pagesRead} | produtos encontrados=${metrics.productsFound} | páginas de produto=${metrics.productPagesRead} | registros lidos=${metrics.itemsRead} | extraídos=${metrics.extracted} | rejeitados=${metrics.rejectedDataGuard} | aprovados=${metrics.approved} | retidos=${metrics.retainedFromSnapshot} | status=${metrics.status}`,
     );
     report.push(metrics);
   }
@@ -2218,8 +2289,21 @@ async function main() {
   for (const row of report) {
     const errSummary = `conn=${row.connectionErrors} http=${row.httpErrors} parse=${row.parseErrors}`;
     console.log(
-      `- ${row.store} [${row.platform}] | status=${row.status} | lidos=${row.itemsRead} | extraídos=${row.extracted} | descartados_guard=${row.rejectedDataGuard} | aprovados=${row.approved} | retidos=${row.retainedFromSnapshot} | erros(${errSummary})`,
+      `- ${row.store} [${row.platform}] | status=${row.status} | páginas=${row.pagesRead} | produtos encontrados=${row.productsFound} | páginas de produto=${row.productPagesRead} | registros lidos=${row.itemsRead} | extraídos=${row.extracted} | rejeitados=${row.rejectedDataGuard} | aprovados=${row.approved} | retidos=${row.retainedFromSnapshot} | erros(${errSummary})`,
     );
+    console.log(
+      `  juntados na coleta: por SKU=${row.mergedBySku} | por nome=${row.mergedByName}`,
+    );
+    if (Object.keys(row.rejectionReasons).length > 0) {
+      console.log(
+        `  motivos de rejeição: ${Object.entries(row.rejectionReasons)
+          .map(([reason, count]) => `${reason}=${count}`)
+          .join(' | ')}`,
+      );
+    }
+    if (row.failedPages.length > 0) {
+      console.log(`  páginas/etapas com falha (coleta incompleta): ${row.failedPages.join(' | ')}`);
+    }
     if (row.notes.length > 0) {
       console.log(`  notas: ${row.notes.join('; ')}`);
     }
@@ -2229,6 +2313,13 @@ async function main() {
         .join(' | ') || 'nenhum'}`,
     );
   }
+  const totalMergeDiagnostics = diagnoseMerges(allFreshItems);
+  console.log(
+    `JUNTAS NA COLETA ATUAL: por SKU=${totalMergeDiagnostics.bySku} | por nome=${totalMergeDiagnostics.byName}`,
+  );
+  console.log('10 exemplos de itens juntados por nome/SKU:');
+  for (const example of totalMergeDiagnostics.examples) console.log(`  - ${example}`);
+  if (totalMergeDiagnostics.examples.length === 0) console.log('  nenhum nesta coleta');
   console.log(`TOTAL FINAL APÓS DEDUPLICAÇÃO E DATA GUARD: ${finalCatalog.length} produtos.`);
   console.log(
     `TOTAL POR MARCA (catálogo deduplicado): ${Object.entries(countProductsByBrand(finalCatalog))
@@ -2242,6 +2333,13 @@ async function main() {
   } else {
     console.log('(Modo --dry-run: nenhum arquivo, backup, snapshot ou catálogo foi modificado.)');
   }
+  const currentCatalogContent = await readFile(outPath, 'utf8').catch(() => '');
+  const projectedCatalogBytes = Buffer.byteLength(`${JSON.stringify(finalCatalog, null, 2)}\n`, 'utf8');
+  console.log(
+    `Tamanho do catalog.json: ${dryRun ? `atual=${Buffer.byteLength(currentCatalogContent, 'utf8')} bytes | projetado=${projectedCatalogBytes} bytes` : `novo=${projectedCatalogBytes} bytes`}`,
+  );
+  const elapsedSeconds = Math.floor((Date.now() - runStartedAt) / 1000);
+  console.log(`Tempo total da coleta: ${Math.floor(elapsedSeconds / 60)}m ${String(elapsedSeconds % 60).padStart(2, '0')}s`);
 }
 
 main().catch((err) => {
