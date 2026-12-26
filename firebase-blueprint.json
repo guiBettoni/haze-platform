@@ -1,0 +1,229 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated user profile with PII isolated to owner and admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "Brand": {
+      "title": "Brand",
+      "description": "Surfwear or streetwear brand catalog entity.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-z0-9\\-]+$" },
+        "country": { "type": "string", "maxLength": 80 },
+        "officialWebsite": { "type": "string", "maxLength": 300 },
+        "description": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "slug", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Product category with optional parent hierarchy.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-z0-9\\-]+$" },
+        "parentId": { "type": "string", "maxLength": 128 },
+        "description": { "type": "string", "maxLength": 400 },
+        "sortOrder": { "type": "number" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "slug", "sortOrder", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Base model of a surfwear or streetwear garment, independent from store offers.",
+      "type": "object",
+      "properties": {
+        "brandId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": "^[a-z0-9\\-]+$" },
+        "brandInternalRef": { "type": "string", "maxLength": 100 },
+        "mpn": { "type": "string", "maxLength": 100 },
+        "modelLine": { "type": "string", "maxLength": 100 },
+        "season": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 1200 },
+        "authorizedImageUrl": { "type": "string", "maxLength": 500 },
+        "imageSourceNote": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["active", "draft", "archived"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brandId", "categoryId", "name", "slug", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Variant": {
+      "title": "Variant",
+      "description": "Exact sellable SKU/variant separating size, color, print and identifiers.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "brandId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "size": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "color": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "printName": { "type": "string", "maxLength": 100 },
+        "sku": { "type": "string", "maxLength": 100 },
+        "mpn": { "type": "string", "maxLength": 100 },
+        "gtinEan": { "type": "string", "maxLength": 20 },
+        "brandInternalRef": { "type": "string", "maxLength": 100 },
+        "fitNote": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["active", "discontinued"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "brandId", "size", "color", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Store": {
+      "title": "Store",
+      "description": "Retailer or official brand storefront.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "^[a-z0-9\\-]+$" },
+        "domain": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "officialUrl": { "type": "string", "maxLength": 300 },
+        "storeType": { "type": "string", "enum": ["official_brand", "authorized_retailer", "multibrand", "marketplace"] },
+        "country": { "type": "string", "maxLength": 60 },
+        "dataPolicyNote": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["active", "paused", "inactive"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "slug", "domain", "storeType", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "DataSource": {
+      "title": "DataSource",
+      "description": "Independent authorized data connector source definition.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "connectorKey": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-z0-9_\\-]+$" },
+        "sourceType": { "type": "string", "enum": ["open_api", "authorized_feed", "structured_data", "manual_entry"] },
+        "allowedBaseUrl": { "type": "string", "maxLength": 300 },
+        "licenseNote": { "type": "string", "maxLength": 500 },
+        "syncFrequency": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["active", "paused", "planned"] },
+        "lastSyncAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "connectorKey", "sourceType", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Offer": {
+      "title": "Offer",
+      "description": "Store listing offer tied to a product and optionally a verified variant.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "variantId": { "type": "string", "maxLength": 128 },
+        "storeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "storeSku": { "type": "string", "maxLength": 100 },
+        "listingTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "offerUrl": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "priceCents": { "type": "number" },
+        "currency": { "type": "string", "enum": ["BRL", "USD", "EUR"] },
+        "availability": { "type": "string", "enum": ["in_stock", "out_of_stock", "preorder", "unknown"] },
+        "confidenceStatus": { "type": "string", "enum": ["confirmed", "partial", "unconfirmed"] },
+        "confidenceNote": { "type": "string", "maxLength": 400 },
+        "lastCheckedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "storeId", "sourceId", "listingTitle", "offerUrl", "priceCents", "currency", "availability", "confidenceStatus", "lastCheckedAt", "createdBy", "createdAt", "updatedAt"]
+    },
+    "PriceHistory": {
+      "title": "PriceHistory",
+      "description": "Immutable historical price snapshot for an offer.",
+      "type": "object",
+      "properties": {
+        "offerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "priceCents": { "type": "number" },
+        "currency": { "type": "string", "enum": ["BRL", "USD", "EUR"] },
+        "recordedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["offerId", "sourceId", "priceCents", "currency", "recordedAt", "createdBy", "createdAt"]
+    },
+    "AvailabilityHistory": {
+      "title": "AvailabilityHistory",
+      "description": "Immutable historical availability snapshot for an offer.",
+      "type": "object",
+      "properties": {
+        "offerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "availability": { "type": "string", "enum": ["in_stock", "out_of_stock", "preorder", "unknown"] },
+        "recordedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["offerId", "sourceId", "availability", "recordedAt", "createdBy", "createdAt"]
+    },
+    "MatchEvidence": {
+      "title": "MatchEvidence",
+      "description": "Objective identity evidence linking a store offer to a specific product variant.",
+      "type": "object",
+      "properties": {
+        "offerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "variantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "evidenceType": { "type": "string", "enum": ["gtin_ean", "mpn", "brand_internal_ref", "store_sku_verified", "manual_audit"] },
+        "sourceValue": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "expectedValue": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "result": { "type": "string", "enum": ["match", "mismatch", "inconclusive"] },
+        "auditorNote": { "type": "string", "maxLength": 500 },
+        "auditedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["offerId", "variantId", "sourceId", "evidenceType", "sourceValue", "expectedValue", "result", "auditedAt", "createdBy", "createdAt"]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Admin role assignment document keyed by Firebase UID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "grantedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/User" }, "description": "Private user profiles isolated to owner or admin." },
+    "/admins/{userId}": { "schema": { "$ref": "#/entities/AdminMember" }, "description": "Administrator RBAC membership." },
+    "/brands/{brandId}": { "schema": { "$ref": "#/entities/Brand" }, "description": "Surfwear and streetwear brands." },
+    "/categories/{categoryId}": { "schema": { "$ref": "#/entities/Category" }, "description": "Product categories." },
+    "/products/{productId}": { "schema": { "$ref": "#/entities/Product" }, "description": "Base product models." },
+    "/variants/{variantId}": { "schema": { "$ref": "#/entities/Variant" }, "description": "Individual product variants with separated identifiers and attributes." },
+    "/stores/{storeId}": { "schema": { "$ref": "#/entities/Store" }, "description": "Verified retailers and brand stores." },
+    "/dataSources/{sourceId}": { "schema": { "$ref": "#/entities/DataSource" }, "description": "Independent authorized data sources/connectors." },
+    "/offers/{offerId}": { "schema": { "$ref": "#/entities/Offer" }, "description": "Store offers with reliability classification." },
+    "/priceHistory/{entryId}": { "schema": { "$ref": "#/entities/PriceHistory" }, "description": "Immutable price change history." },
+    "/availabilityHistory/{entryId}": { "schema": { "$ref": "#/entities/AvailabilityHistory" }, "description": "Immutable availability history." },
+    "/matchEvidences/{evidenceId}": { "schema": { "$ref": "#/entities/MatchEvidence" }, "description": "Objective evidence records linking offers to variants." }
+  }
+}

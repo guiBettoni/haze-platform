@@ -1,0 +1,310 @@
+import {
+  DEPARTMENT_ORDER,
+  DEPARTMENT_SUBCATEGORIES,
+  type Category,
+  type Department,
+  type Product,
+  type Subcategory,
+} from '../types';
+
+export interface ProductTaxonomy {
+  department: Department;
+  subcategory: Subcategory;
+}
+
+export const VALID_DEPARTMENTS = new Set<Department>(DEPARTMENT_ORDER);
+export const VALID_SUBCATEGORIES = new Set<Subcategory>(
+  DEPARTMENT_ORDER.flatMap((dept) => DEPARTMENT_SUBCATEGORIES[dept]),
+);
+
+const SIZE_ORDER = [
+  'PP',
+  'P',
+  'M',
+  'G',
+  'GG',
+  'XG',
+  'XGG',
+  '34',
+  '35',
+  '36',
+  '37',
+  '38',
+  '39',
+  '40',
+  '41',
+  '42',
+  '43',
+  '44',
+  '45',
+  '46',
+  '47',
+  '48',
+  '50',
+  'U',
+];
+
+function normalizeText(value: string | undefined): string {
+  return (value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+/**
+ * Classifica deterministicamente um produto real em 2 níveis (`department` -> `subcategory`)
+ * a partir exclusivamente do título, categoria original e URL real.
+ * Não usa inferência probabilística nem cria categorias fictícias.
+ */
+export function classifyTaxonomy(
+  name: string,
+  rawCategory = '',
+  storeUrl = '',
+): ProductTaxonomy {
+  const t = normalizeText(name);
+  const ctx = normalizeText(`${name} ${rawCategory} ${storeUrl}`);
+
+  // 1. Surf & Skate — itens técnicos e equipamentos verificados antes de termos genéricos
+  if (
+    /\b(wetsuit|long john|short john|neoprene|lycra|rash ?guard|botinha.*mm|boot.*mm|flash bomb)\b/.test(
+      t,
+    )
+  ) {
+    return { department: 'surf-skate', subcategory: 'neoprene-wetsuits' };
+  }
+  if (
+    /\b(change mat|saco impermeavel|leash|strep|deck|parafina|quilhas?|capa de prancha|prancha|truck|rodas?|rolamento|lixa)\b/.test(
+      t,
+    ) ||
+    (/\bshape\b/.test(t) &&
+      !/\b(chinelo|slide|sandalia|camiseta|t-?shirt|bermuda|short|moletom|bon[e]?|calca)\b/.test(
+        t,
+      ))
+  ) {
+    return { department: 'surf-skate', subcategory: 'equipamentos' };
+  }
+
+  // 2. Calçados
+  if (/\b(chinelo|sandalia|papete|slide|flip ?flop|birken|flop)\b/.test(t)) {
+    return { department: 'calcados', subcategory: 'chinelos' };
+  }
+  if (/\b(tenis|sneaker|skate shoe)\b/.test(t) || /\bshoes\b/.test(t)) {
+    return { department: 'calcados', subcategory: 'tenis' };
+  }
+
+  // 3. Acessórios
+  if (
+    /(?:bone|dad ?cap|snapback|trucker|bucket|gorro|touca|beanie|chapeu|fitao|flexfit|aba reta|aba curva|bandana|5 pannel|5 panel)/.test(
+      t,
+    )
+  ) {
+    return { department: 'acessorios', subcategory: 'bones' };
+  }
+  if (
+    /\b(mochila|bolsa|bag|shoulder|pochete|necessaire|mala|sacola|ecobag|tote|estojo)\b/.test(
+      t,
+    )
+  ) {
+    return { department: 'acessorios', subcategory: 'mochilas-bolsas' };
+  }
+  if (/\b(oculos|eyewear|sunglass|relogio|watch)\b/.test(t)) {
+    return { department: 'acessorios', subcategory: 'oculos-relogios' };
+  }
+  if (
+    /\b(carteira|wallet|meias?|socks?|cinto|belt|chaveiro|porta ?cartao|cueca|sunga|baralho|caneca)\b/.test(
+      t,
+    )
+  ) {
+    return { department: 'acessorios', subcategory: 'carteiras-meias' };
+  }
+
+  // 4. Vestuário
+  if (/\b(calca|pants?|jeans|denim|jogger|cargo|chino)\b/.test(t)) {
+    return { department: 'vestuario', subcategory: 'calcas' };
+  }
+  if (
+    /\b(jaqueta|jacket|corta ?vento|windbreaker|puffer|parka|anorak|bomber|sobretudo|casaco|colete)\b/.test(
+      t,
+    )
+  ) {
+    return { department: 'vestuario', subcategory: 'jaquetas' };
+  }
+  if (
+    /\b(moletom|moleton|hoodie|crewneck|blusao|sueter|sweater|tricot?|fleece|cardigan|careca|canguru|blusa de frio)\b/.test(
+      t,
+    )
+  ) {
+    return { department: 'vestuario', subcategory: 'moletons' };
+  }
+  if (
+    /\b(vestido|dress|biquini|bikini|maio|saia|cropped|macaquinho|macacao|legging)\b/.test(
+      t,
+    ) ||
+    /\bshorts?\s+feminino\b/.test(t) ||
+    /\btop\b/.test(t)
+  ) {
+    return { department: 'vestuario', subcategory: 'shorts-feminino' };
+  }
+  if (
+    /\b(boardshorts?|boarshorts?|boardwalk|walkshorts?|walk ?short|walk sarja|lazyshorts?|comfort lazy|jort|bermuda|short|shorts)\b/.test(
+      t,
+    )
+  ) {
+    return { department: 'vestuario', subcategory: 'bermudas' };
+  }
+  if (
+    /\b(camisetas?|t-?shirt|tee|regata|tank|polo|camisa|undershirt|box fit|manga longa|oversized|henley|kit branding)\b/.test(
+      t,
+    )
+  ) {
+    return { department: 'vestuario', subcategory: 'camisetas' };
+  }
+
+  // Fallback pela categoria original da loja
+  if (ctx.includes('boardshort')) {
+    return { department: 'vestuario', subcategory: 'bermudas' };
+  }
+  if (ctx.includes('moletom')) {
+    return { department: 'vestuario', subcategory: 'moletons' };
+  }
+  if (ctx.includes('calca')) {
+    return { department: 'vestuario', subcategory: 'calcas' };
+  }
+  if (ctx.includes('tenis')) {
+    return { department: 'calcados', subcategory: 'tenis' };
+  }
+  if (ctx.includes('acessor')) {
+    return { department: 'acessorios', subcategory: 'bones' };
+  }
+  return { department: 'vestuario', subcategory: 'camisetas' };
+}
+
+export function mapSubcategoryToLegacyCategory(subcategory: Subcategory): Category {
+  switch (subcategory) {
+    case 'bermudas':
+      return 'boardshort';
+    case 'jaquetas':
+    case 'moletons':
+      return 'moletom';
+    case 'calcas':
+      return 'calca';
+    case 'tenis':
+    case 'chinelos':
+      return 'tenis';
+    case 'bones':
+    case 'mochilas-bolsas':
+    case 'carteiras-meias':
+    case 'oculos-relogios':
+    case 'neoprene-wetsuits':
+    case 'equipamentos':
+      return 'acessorios';
+    case 'camisetas':
+    case 'shorts-feminino':
+    default:
+      return 'camiseta';
+  }
+}
+
+export function getDepartmentForSubcategory(subcategory: Subcategory): Department {
+  for (const dept of DEPARTMENT_ORDER) {
+    if (DEPARTMENT_SUBCATEGORIES[dept].includes(subcategory)) {
+      return dept;
+    }
+  }
+  return 'vestuario';
+}
+
+export function getProductTaxonomy(product: Product): ProductTaxonomy {
+  if (
+    product.department &&
+    product.subcategory &&
+    VALID_DEPARTMENTS.has(product.department) &&
+    VALID_SUBCATEGORIES.has(product.subcategory) &&
+    DEPARTMENT_SUBCATEGORIES[product.department].includes(product.subcategory)
+  ) {
+    return {
+      department: product.department,
+      subcategory: product.subcategory,
+    };
+  }
+  return classifyTaxonomy(
+    product.name,
+    product.category,
+    product.offers[0]?.storeUrl ?? '',
+  );
+}
+
+export function sortSizes(sizes: Iterable<string>): string[] {
+  return Array.from(sizes).sort((a, b) => {
+    const na = a.trim().toUpperCase();
+    const nb = b.trim().toUpperCase();
+    const ia = SIZE_ORDER.indexOf(na);
+    const ib = SIZE_ORDER.indexOf(nb);
+    if (ia === -1 && ib === -1) return na.localeCompare(nb, 'pt-BR', { numeric: true });
+    if (ia === -1) return 1;
+    if (ib === -1) return -1;
+    return ia - ib;
+  });
+}
+
+export function getAvailableSizesForProducts(products: Product[]): string[] {
+  const unique = new Set<string>();
+  for (const product of products) {
+    for (const offer of product.offers) {
+      if (!offer.inStock) continue;
+      for (const size of offer.sizesAvailable) {
+        const cleaned = size.trim().toUpperCase();
+        if (cleaned) unique.add(cleaned);
+      }
+    }
+  }
+  return sortSizes(unique);
+}
+
+export function formatBrandDisplay(brand: string): string {
+  const trimmed = brand.trim();
+  const lower = trimmed.toLowerCase();
+  if (lower === 'mcd') return 'MCD';
+  if (lower === 'rvca') return 'RVCA';
+  if (lower === 'lost') return 'Lost';
+  if (lower === 'quiksilver') return 'Quiksilver';
+  if (lower === 'element') return 'Element';
+  if (lower === 'rip curl') return 'Rip Curl';
+  if (lower === 'hang loose') return 'Hang Loose';
+  if (lower === 'oakley') return 'Oakley';
+  if (lower === 'starter') return 'Starter';
+  return trimmed;
+}
+
+/**
+ * Normaliza apenas capitalização de nomes em CAIXA ALTA para leitura editorial,
+ * preservando siglas reais (MCD, UV, GG, RVCA).
+ */
+export function formatProductDisplayTitle(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) return '';
+  const letters = trimmed.replace(/[^a-zA-ZÀ-ÿ]/g, '');
+  const isAllCaps = letters.length > 4 && letters === letters.toUpperCase();
+  const keepUpper = new Set(['MCD', 'RVCA', 'UV', 'HD', 'PP', 'GG', 'XG', 'XGG', 'E6', 'E7', 'ST', 'ZIP']);
+
+  if (!isAllCaps) return trimmed;
+  return trimmed
+    .split(/\s+/)
+    .map((word) => {
+      const upper = word.toUpperCase();
+      if (keepUpper.has(upper)) return upper;
+      return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+    })
+    .join(' ');
+}
+
+export function isMeaningfulDescription(name: string, description: string): boolean {
+  const desc = description.trim();
+  if (!desc) return false;
+  const nDesc = normalizeText(desc).replace(/[^a-z0-9]+/g, ' ').trim();
+  const nName = normalizeText(name).replace(/[^a-z0-9]+/g, ' ').trim();
+  if (!nDesc || nDesc === nName) return false;
+  if (nDesc.includes('ficha tecnica em atualizacao')) return false;
+  if (nDesc.startsWith(nName) && nDesc.length - nName.length < 18) return false;
+  return true;
+}

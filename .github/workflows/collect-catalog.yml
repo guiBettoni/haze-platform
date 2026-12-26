@@ -1,0 +1,43 @@
+name: Coletar Catálogo HAZE
+
+on:
+  schedule:
+    # Roda a cada 6 horas
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Executar descoberta e coleta (npm run crawl)
+        env:
+          SEARCH_API_KEY: ${{ secrets.SEARCH_API_KEY }}
+        run: npm run crawl
+
+      - name: Salvar catálogo e lojas atualizadas
+        run: |
+          if [ -n "$(git status --porcelain public/catalog.json scripts/stores.config.json)" ]; then
+            git config user.name "haze-collector"
+            git config user.email "actions@github.com"
+            git add public/catalog.json scripts/stores.config.json
+            git commit -m "chore: atualizar public/catalog.json e stores.config.json"
+            git push
+          else
+            echo "Sem alterações no catálogo ou na lista de lojas."
+          fi
