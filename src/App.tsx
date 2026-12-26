@@ -130,7 +130,7 @@ function hasSelectedSizes(selection: SizeSelection): boolean {
 function productHasAnySizeInStock(product: Product, selection: SizeSelection): boolean {
   const group = getProductSizeGroup(product);
   const targetSizes = group ? selection[group] : [];
-  if (targetSizes.length === 0) return true;
+  if (targetSizes.length === 0) return false;
   const normalizedTargets = new Set(targetSizes.map((size) => size.trim().toUpperCase()));
   return product.offers.some(
     (offer) =>
