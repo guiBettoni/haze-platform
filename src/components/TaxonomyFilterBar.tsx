@@ -1,7 +1,11 @@
 import {
   DEPARTMENT_LABELS,
+  SIZE_GROUP_LABELS,
+  SIZE_GROUP_ORDER,
   SUBCATEGORY_LABELS,
   type Department,
+  type SizeGroup,
+  type SizeSelection,
   type Subcategory,
 } from '../types';
 
@@ -33,14 +37,14 @@ interface TaxonomyFilterBarProps {
   activeSubcategories: string[];
   brands: BrandCount[];
   activeBrands: string[];
-  availableSizes: SizeCount[];
-  activeSizes: string[];
+  availableSizes: Record<SizeGroup, SizeCount[]>;
+  activeSizes: SizeSelection;
   onSelectDepartment: (department: Department | null) => void;
   onToggleSubcategory: (subcategory: Subcategory) => void;
   onClearSubcategories: () => void;
   onToggleBrand: (brand: string) => void;
-  onToggleSize: (size: string) => void;
-  onClearSizes: () => void;
+  onToggleSize: (group: SizeGroup, size: string) => void;
+  onClearSizes: (group?: SizeGroup) => void;
 }
 
 export function TaxonomyFilterBar({
@@ -73,12 +77,6 @@ export function TaxonomyFilterBar({
     ...activeBrands
       .filter((brand) => !brands.some((option) => option.key === brand))
       .map((key) => ({ key, count: 0 })),
-  ];
-  const sizeOptions = [
-    ...availableSizes,
-    ...activeSizes
-      .filter((size) => !availableSizes.some((option) => option.size === size))
-      .map((size) => ({ size, count: 0 })),
   ];
 
   return (
@@ -187,41 +185,29 @@ export function TaxonomyFilterBar({
         </div>
       )}
 
-      {sizeOptions.length > 0 && (
+      {SIZE_GROUP_ORDER.some((group) => availableSizes[group].length > 0 || activeSizes[group].length > 0) && (
         <div className="flex flex-col sm:flex-row sm:items-start gap-2 pt-3 border-t border-[#1D221C]/10">
           <span className="text-xs font-medium shrink-0 sm:w-28 sm:pt-2">Tamanhos em estoque</span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {sizeOptions.map(({ size, count }) => {
-              const selected = activeSizes.includes(size);
-              const disabled = count === 0;
-              return (
-                <button
-                  key={size}
-                  type="button"
-                  aria-pressed={selected}
-                  disabled={disabled}
-                  onClick={() => onToggleSize(size)}
-                  className={`min-w-[48px] h-9 px-2.5 text-xs font-medium rounded-lg border transition-colors tabular-nums whitespace-nowrap ${
-                    selected
-                      ? 'bg-[#B8E600] text-[#1D221C] border-[#1D221C]/20 font-semibold cursor-pointer'
-                      : disabled
-                        ? 'bg-[#F7F6F2] text-[#1D221C]/35 border-[#1D221C]/10 cursor-not-allowed'
-                        : 'bg-white text-[#1D221C] border-[#1D221C]/15 hover:border-[#1D221C]/40 cursor-pointer'
-                  }`}
-                >
-                  {size} ({count})
-                </button>
-              );
+          <div className="min-w-0 flex-1 space-y-3">
+            {SIZE_GROUP_ORDER.map((group) => {
+              const options = [...availableSizes[group], ...activeSizes[group]
+                .filter((size) => !availableSizes[group].some((option) => option.size === size))
+                .map((size) => ({ size, count: 0 }))];
+              if (options.length === 0) return null;
+              return <div key={group} className="flex flex-wrap items-center gap-1.5">
+                <span className="w-full text-[11px] font-medium text-[#1D221C]/65">{SIZE_GROUP_LABELS[group]}</span>
+                {options.map(({ size, count }) => {
+                  const selected = activeSizes[group].includes(size);
+                  const disabled = count === 0 && !selected;
+                  return <button key={size} type="button" aria-pressed={selected} disabled={disabled}
+                    onClick={() => onToggleSize(group, size)}
+                    className={`min-w-[48px] h-9 px-2.5 text-xs font-medium rounded-lg border transition-colors tabular-nums whitespace-nowrap ${selected ? 'bg-[#B8E600] text-[#1D221C] border-[#1D221C]/20 font-semibold cursor-pointer' : disabled ? 'bg-[#F7F6F2] text-[#1D221C]/35 border-[#1D221C]/10 cursor-not-allowed' : 'bg-white text-[#1D221C] border-[#1D221C]/15 hover:border-[#1D221C]/40 cursor-pointer'}`}>
+                    {size} ({count})
+                  </button>;
+                })}
+                {activeSizes[group].length > 0 && <button type="button" onClick={() => onClearSizes(group)} className="ml-1 text-xs underline underline-offset-4 cursor-pointer">Limpar</button>}
+              </div>;
             })}
-            {activeSizes.length > 0 && (
-              <button
-                type="button"
-                onClick={onClearSizes}
-                className="ml-1 text-xs underline underline-offset-4 cursor-pointer"
-              >
-                Limpar tamanhos
-              </button>
-            )}
           </div>
         </div>
       )}

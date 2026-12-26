@@ -4,6 +4,9 @@ import {
   type Category,
   type Department,
   type Product,
+  type ProductGender,
+  type SizeGroup,
+  type SizeSelection,
   type Subcategory,
 } from '../types';
 
@@ -27,13 +30,16 @@ function normalizeText(value: string | undefined): string {
 const CANONICAL_BRANDS = new Map<string, string>([
   ['element', 'Element'],
   ['hangloose', 'Hang Loose'],
+  ['hurley', 'Hurley'],
   ['lost', 'Lost'],
   ['mcd', 'MCD'],
+  ['okdok', 'Okdok'],
   ['oakley', 'Oakley'],
   ['quiksilver', 'Quiksilver'],
   ['ripcurl', 'Rip Curl'],
   ['rvca', 'RVCA'],
   ['starter', 'Starter'],
+  ['volcom', 'Volcom'],
 ]);
 
 /** Normaliza a grafia da marca na camada de dados sem alterar sua identidade. */
@@ -54,6 +60,17 @@ export function normalizeBrandName(brand: string): string {
     .join(' ');
 }
 
+/** Classifica gênero só quando aparece no nome ou em uma peça inequivocamente marcada. */
+export function classifyProductGender(name: string, description = ''): ProductGender | undefined {
+  const text = normalizeText(`${name} ${description}`);
+  if (/\b(feminino|feminina|feminine|women|woman|ladies)\b/.test(text)) return 'feminino';
+  if (/\b(masculino|masculina|masculine|men|man)\b/.test(text)) return 'masculino';
+  if (/\b(unissex|unisex)\b/.test(text)) return 'unissex';
+  if (/\b(vestido|dress|biquini|bikini|maio|saia)\b/.test(text)) return 'feminino';
+  if (/\b(cueca|sunga)\b/.test(text)) return 'masculino';
+  return undefined;
+}
+
 /**
  * Classifica deterministicamente um produto real em 2 níveis (`department` -> `subcategory`)
  * a partir exclusivamente do título, categoria original e URL real.
@@ -66,6 +83,9 @@ export function classifyTaxonomy(
 ): ProductTaxonomy {
   const t = normalizeText(name);
   const ctx = normalizeText(`${name} ${rawCategory} ${storeUrl}`);
+  const gender = classifyProductGender(name);
+  if (gender === 'feminino') return { department: 'vestuario', subcategory: 'shorts-feminino' };
+  if (gender === 'masculino') return { department: 'vestuario', subcategory: 'masculino' };
 
   // 1. Surf & Skate — itens técnicos e equipamentos verificados antes de termos genéricos
   if (
@@ -96,8 +116,11 @@ export function classifyTaxonomy(
   }
 
   // 3. Acessórios
+  if (/\b(gorro|touca|beanie|knit cap)\b/.test(t)) {
+    return { department: 'acessorios', subcategory: 'toucas' };
+  }
   if (
-    /(?:bone|dad ?cap|snapback|trucker|bucket|gorro|touca|beanie|chapeu|fitao|flexfit|aba reta|aba curva|bandana|5 pannel|5 panel)/.test(
+    /(?:bone|dad ?cap|snapback|trucker|bucket|chapeu|fitao|flexfit|aba reta|aba curva|bandana|5 pannel|5 panel)/.test(
       t,
     )
   ) {
@@ -137,11 +160,8 @@ export function classifyTaxonomy(
     return { department: 'vestuario', subcategory: 'moletons' };
   }
   if (
-    /\b(vestido|dress|biquini|bikini|maio|saia|cropped|macaquinho|macacao|legging)\b/.test(
-      t,
-    ) ||
-    /\bshorts?\s+feminino\b/.test(t) ||
-    /\btop\b/.test(t)
+    /\b(vestido|dress|biquini|bikini|maio|saia|cropped|macaquinho|macacao|legging|top)\b/.test(t) ||
+    /\bshorts?\s+feminino\b/.test(t)
   ) {
     return { department: 'vestuario', subcategory: 'shorts-feminino' };
   }
@@ -195,6 +215,7 @@ export function mapSubcategoryToLegacyCategory(subcategory: Subcategory): Catego
     case 'chinelos':
       return 'tenis';
     case 'bones':
+    case 'toucas':
     case 'mochilas-bolsas':
     case 'carteiras-meias':
     case 'oculos-relogios':
@@ -235,6 +256,42 @@ export function getProductTaxonomy(product: Product): ProductTaxonomy {
     product.category,
     product.offers[0]?.storeUrl ?? '',
   );
+}
+
+/** Identifica o grupo corporal pelo tipo de produto, sem alterar os tamanhos da oferta. */
+export function getProductSizeGroup(product: Product): SizeGroup | null {
+  const taxonomy = getProductTaxonomy(product);
+  if (taxonomy.department === 'calcados') return 'footwear';
+
+  switch (taxonomy.subcategory) {
+    case 'bermudas':
+    case 'calcas':
+      return 'bottom';
+    case 'camisetas':
+    case 'jaquetas':
+    case 'moletons':
+    case 'neoprene-wetsuits':
+      return 'top';
+    case 'shorts-feminino': {
+      const name = normalizeText(product.name);
+      if (/\b(shorts?|bermuda|calca|legging|saia|skirt|pants?)\b/.test(name)) return 'bottom';
+      if (/\b(top|cropped|vestido|dress|biquini|bikini|maio|macaquinho|macacao)\b/.test(name)) return 'top';
+      return null;
+    }
+    case 'masculino': {
+      const name = normalizeText(product.name);
+      if (/\b(shorts?|bermuda|calca|legging|saia|skirt|pants?|jogger|jeans|chino)\b/.test(name)) return 'bottom';
+      if (/\b(camiseta|shirt|tee|top|jaqueta|moletom|hoodie|regata|polo)\b/.test(name)) return 'top';
+      return null;
+    }
+    default:
+      return null;
+  }
+}
+
+export function getSelectedSizesForProduct(product: Product, selection: SizeSelection): string[] {
+  const group = getProductSizeGroup(product);
+  return group ? selection[group] : [];
 }
 
 export function sortSizes(sizes: Iterable<string>): string[] {

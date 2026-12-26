@@ -35,7 +35,7 @@
     "baseUrl": "https://www.overboard.com.br",
     "enabled": true,
     "maxPages": 4,
-    "searchQueries": ["lost", "mcd"],
+    "searchQueries": ["lost", "mcd", "okdok", "hurley", "volcom", "quiksilver", "rip curl", "rvca"],
     "defaultUniverse": "skate"
   },
   {

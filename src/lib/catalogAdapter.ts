@@ -1,5 +1,10 @@
 import type { Timestamp } from 'firebase/firestore';
-import { classifyTaxonomy, mapSubcategoryToLegacyCategory, normalizeBrandName } from './taxonomy';
+import {
+  classifyProductGender,
+  classifyTaxonomy,
+  mapSubcategoryToLegacyCategory,
+  normalizeBrandName,
+} from './taxonomy';
 import type { Category, PricePoint, Product, StoreOffer, Universe } from '../types';
 import type { CatalogSnapshot } from '../types/domain';
 
@@ -102,6 +107,7 @@ export function adaptCatalogToProducts(snapshot: CatalogSnapshot): Product[] {
     const cat = categoryMap.get(p.categoryId);
     const taxonomy = classifyTaxonomy(p.name, cat?.name ?? '', cat?.slug ?? '');
     const category = mapSubcategoryToLegacyCategory(taxonomy.subcategory);
+    const gender = classifyProductGender(p.name, p.description ?? '');
     const universe = mapUniverse(
       category,
       `${p.name} ${p.modelLine ?? ''} ${p.season ?? ''} ${p.description ?? ''} ${cat?.name ?? ''}`,
@@ -182,6 +188,7 @@ export function adaptCatalogToProducts(snapshot: CatalogSnapshot): Product[] {
       category,
       department: taxonomy.department,
       subcategory: taxonomy.subcategory,
+      ...(gender ? { gender } : {}),
       universe,
       imageUrl: safeHttpUrl(p.authorizedImageUrl),
       description:

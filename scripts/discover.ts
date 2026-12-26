@@ -30,7 +30,18 @@ interface SerperOrganicResult {
   title?: string;
 }
 
-const TARGET_BRANDS = ['Lost', 'MCD', 'Quiksilver', 'Rip Curl', 'Oakley', 'RVCA', 'Hang Loose'];
+const TARGET_BRANDS = [
+  'Lost',
+  'MCD',
+  'Quiksilver',
+  'Rip Curl',
+  'Oakley',
+  'RVCA',
+  'Hang Loose',
+  'Okdok',
+  'Hurley',
+  'Volcom',
+];
 
 const BLOCKED_DOMAINS = [
   'mercadolivre.com.br',

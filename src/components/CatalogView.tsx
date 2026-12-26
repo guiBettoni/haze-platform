@@ -4,12 +4,17 @@ import {
   DEPARTMENT_LABELS,
   SUBCATEGORY_LABELS,
   UNIVERSE_LABELS,
+  SIZE_GROUP_LABELS,
+  SIZE_GROUP_ORDER,
   type Department,
   type Product,
+  type SizeGroup,
+  type SizeSelection,
   type Subcategory,
   type Universe,
 } from '../types';
 import { ProductCard } from './ProductCard';
+import { getSelectedSizesForProduct } from '../lib/taxonomy';
 import {
   TaxonomyFilterBar,
   type BrandCount,
@@ -26,8 +31,8 @@ interface CatalogViewProps {
   activeSubcategories: Subcategory[];
   brands: BrandCount[];
   activeBrands: string[];
-  availableSizes: SizeCount[];
-  activeSizes: string[];
+  availableSizes: Record<SizeGroup, SizeCount[]>;
+  activeSizes: SizeSelection;
   activeUniverse: Universe | null;
   sortMode: SortMode;
   totalCatalogCount: number;
@@ -44,8 +49,8 @@ interface CatalogViewProps {
   onToggleSubcategory: (subcategory: Subcategory) => void;
   onClearSubcategories: () => void;
   onToggleBrand: (brand: string) => void;
-  onToggleSize: (size: string) => void;
-  onClearSizes: () => void;
+  onToggleSize: (group: SizeGroup, size: string) => void;
+  onClearSizes: (group?: SizeGroup) => void;
   onClearUniverse: () => void;
   onSortChange: (mode: SortMode) => void;
   onClearAll: () => void;
@@ -88,6 +93,8 @@ export function CatalogView({
   onBackHome,
   onSelectProduct,
 }: CatalogViewProps) {
+  const selectedSizeEntries = SIZE_GROUP_ORDER.flatMap((group) => activeSizes[group].map((size) => ({ group, size })));
+  const selectedSizeSummary = selectedSizeEntries.map(({ group, size }) => `${SIZE_GROUP_LABELS[group]} ${size}`).join(', ');
   const productGridRef = useRef<HTMLDivElement | null>(null);
   const previousGridStateRef = useRef({
     currentPage,
@@ -104,7 +111,7 @@ export function CatalogView({
     activeDepartment !== null ||
     activeSubcategories.length > 0 ||
     activeBrands.length > 0 ||
-    activeSizes.length > 0 ||
+    selectedSizeEntries.length > 0 ||
     activeUniverse !== null;
 
   const rangeStart = filteredCount === 0 ? 0 : (currentPage - 1) * pageSize + 1;
@@ -240,9 +247,9 @@ export function CatalogView({
               {brand} <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           ))}
-          {activeSizes.map((size) => (
-            <button key={size} type="button" onClick={() => onToggleSize(size)} className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#1D221C]/15 bg-[#F7F6F2] px-3 text-xs text-[#1D221C]">
-              Tam. {size} <X className="h-3.5 w-3.5" aria-hidden="true" />
+          {selectedSizeEntries.map(({ group, size }) => (
+            <button key={`${group}-${size}`} type="button" onClick={() => onToggleSize(group, size)} className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#1D221C]/15 bg-[#F7F6F2] px-3 text-xs text-[#1D221C]">
+              {SIZE_GROUP_LABELS[group]} {size} <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           ))}
           {activeUniverse && (
@@ -267,8 +274,8 @@ export function CatalogView({
             {headingLabel}
           </h1>
           <p className="text-[14px] text-[#5C5B57] mt-1">
-            {activeSizes.length > 0
-              ? `Mostrando peças com estoque real nos tamanhos ${activeSizes.join(', ')}.`
+            {selectedSizeEntries.length > 0
+              ? `Mostrando peças com estoque real: ${selectedSizeSummary}.`
               : 'Peças reais consolidadas por marca, preço e disponibilidade nas lojas.'}
           </p>
         </div>
@@ -398,7 +405,7 @@ export function CatalogView({
       ) : filteredCount === 0 ? (
         <div className="bg-white border border-[#E4E2DA] rounded-2xl p-10 sm:p-14 text-center">
           <p className="font-display font-bold text-2xl text-[#141413] mb-2">
-            Nenhuma peça encontrada{activeSizes.length > 0 ? ` nos tamanhos ${activeSizes.join(', ')}` : ''}
+            Nenhuma peça encontrada{selectedSizeEntries.length > 0 ? `: ${selectedSizeSummary}` : ''}
           </p>
           <p className="text-sm text-[#5C5B57] max-w-md mx-auto mb-6">
             Experimente ajustar a busca, trocar a categoria ou limpar os filtros ativos.
@@ -418,7 +425,7 @@ export function CatalogView({
               <ProductCard
                 key={product.id}
                 product={product}
-                selectedSizes={activeSizes}
+                selectedSizes={getSelectedSizesForProduct(product, activeSizes)}
                 onSelect={onSelectProduct}
               />
             ))}

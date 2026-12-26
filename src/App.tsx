@@ -14,7 +14,9 @@ import { UniverseSection } from './components/UniverseSection';
 import { AuthProvider } from './context/AuthContext';
 import { adaptCatalogToProducts } from './lib/catalogAdapter';
 import {
+  getProductSizeGroup,
   getProductTaxonomy,
+  getSelectedSizesForProduct,
   sortSizes,
 } from './lib/taxonomy';
 import {
@@ -26,8 +28,11 @@ import {
 import {
   DEPARTMENT_ORDER,
   DEPARTMENT_SUBCATEGORIES,
+  SIZE_GROUP_ORDER,
   type Department,
   type Product,
+  type SizeGroup,
+  type SizeSelection,
   type Subcategory,
   type Universe,
 } from './types';
@@ -57,7 +62,16 @@ const EMPTY_CATALOG: CatalogSnapshot = {
   matchEvidences: [],
 };
 
-function productHasAnySizeInStock(product: Product, targetSizes: string[]): boolean {
+const EMPTY_SIZE_SELECTION: SizeSelection = { top: [], bottom: [], footwear: [] };
+
+function hasSelectedSizes(selection: SizeSelection): boolean {
+  return SIZE_GROUP_ORDER.some((group) => selection[group].length > 0);
+}
+
+function productHasAnySizeInStock(product: Product, selection: SizeSelection): boolean {
+  const group = getProductSizeGroup(product);
+  const targetSizes = group ? selection[group] : [];
+  if (targetSizes.length === 0) return true;
   const normalizedTargets = new Set(targetSizes.map((size) => size.trim().toUpperCase()));
   return product.offers.some(
     (offer) =>
@@ -204,7 +218,7 @@ function HazeApp() {
   const [activeDepartment, setActiveDepartment] = useState<Department | null>(null);
   const [activeSubcategories, setActiveSubcategories] = useState<Subcategory[]>([]);
   const [activeBrands, setActiveBrands] = useState<string[]>([]);
-  const [activeSizes, setActiveSizes] = useState<string[]>([]);
+  const [activeSizes, setActiveSizes] = useState<SizeSelection>(EMPTY_SIZE_SELECTION);
   const [activeUniverse, setActiveUniverse] = useState<Universe | null>(null);
   const [sortMode, setSortMode] = useState<SortMode>('relevance');
   const [currentPage, setCurrentPage] = useState(1);
@@ -317,28 +331,33 @@ function HazeApp() {
     [categoryScopedProducts, activeBrands],
   );
 
-  const availableSizes = useMemo<SizeCount[]>(() => {
-    const productIdsBySize = new Map<string, Set<string>>();
+  const availableSizes = useMemo<Record<SizeGroup, SizeCount[]>>(() => {
+    const productIdsByGroupAndSize: Record<SizeGroup, Map<string, Set<string>>> = {
+      top: new Map(), bottom: new Map(), footwear: new Map(),
+    };
     for (const product of brandScopedProducts) {
+      const group = getProductSizeGroup(product);
+      if (!group) continue;
       for (const offer of product.offers) {
         if (!offer.inStock) continue;
         for (const rawSize of offer.sizesAvailable) {
           const size = rawSize.trim().toUpperCase();
           if (!size) continue;
+          const productIdsBySize = productIdsByGroupAndSize[group];
           const productIds = productIdsBySize.get(size) ?? new Set<string>();
           productIds.add(product.id);
           productIdsBySize.set(size, productIds);
         }
       }
     }
-    return sortSizes(productIdsBySize.keys()).map((size) => ({
-      size,
-      count: productIdsBySize.get(size)?.size ?? 0,
-    }));
+    return Object.fromEntries(SIZE_GROUP_ORDER.map((group) => {
+      const counts = productIdsByGroupAndSize[group];
+      return [group, sortSizes(counts.keys()).map((size) => ({ size, count: counts.get(size)?.size ?? 0 }))];
+    })) as Record<SizeGroup, SizeCount[]>;
   }, [brandScopedProducts]);
 
   const brands = useMemo<BrandCount[]>(() => {
-    const scopedProducts = activeSizes.length > 0
+    const scopedProducts = hasSelectedSizes(activeSizes)
       ? categoryScopedProducts.filter((product) => productHasAnySizeInStock(product, activeSizes))
       : categoryScopedProducts;
     const productIdsByBrand = new Map<string, Set<string>>();
@@ -357,23 +376,23 @@ function HazeApp() {
   );
 
   const filteredProducts = useMemo(() => {
-    const matched = activeSizes.length > 0
+    const matched = hasSelectedSizes(activeSizes)
       ? brandScopedProducts.filter((product) => productHasAnySizeInStock(product, activeSizes))
       : brandScopedProducts;
 
     if (sortMode === 'price-asc') {
       return [...matched].sort(
-        (a, b) => (getScopedMinPrice(a, activeSizes) ?? Infinity) - (getScopedMinPrice(b, activeSizes) ?? Infinity),
+        (a, b) => (getScopedMinPrice(a, getSelectedSizesForProduct(a, activeSizes)) ?? Infinity) - (getScopedMinPrice(b, getSelectedSizesForProduct(b, activeSizes)) ?? Infinity),
       );
     }
     if (sortMode === 'price-desc') {
       return [...matched].sort(
-        (a, b) => (getScopedMinPrice(b, activeSizes) ?? -1) - (getScopedMinPrice(a, activeSizes) ?? -1),
+        (a, b) => (getScopedMinPrice(b, getSelectedSizesForProduct(b, activeSizes)) ?? -1) - (getScopedMinPrice(a, getSelectedSizesForProduct(a, activeSizes)) ?? -1),
       );
     }
     if (sortMode === 'discount-desc') {
       return [...matched].sort(
-        (a, b) => getScopedDiscount(b, activeSizes) - getScopedDiscount(a, activeSizes),
+        (a, b) => getScopedDiscount(b, getSelectedSizesForProduct(b, activeSizes)) - getScopedDiscount(a, getSelectedSizesForProduct(a, activeSizes)),
       );
     }
     return matched;
@@ -456,10 +475,14 @@ function HazeApp() {
     if (view === 'home') openCatalogView();
   };
 
-  const handleToggleSize = (size: string) => {
-    setActiveSizes((current) => toggleSelection(current, size));
+  const handleToggleSize = (group: SizeGroup, size: string) => {
+    setActiveSizes((current) => ({ ...current, [group]: toggleSelection(current[group], size) }));
     setCurrentPage(1);
     if (view === 'home') openCatalogView();
+  };
+
+  const handleClearSizes = (group?: SizeGroup) => {
+    setActiveSizes((current) => group ? { ...current, [group]: [] } : EMPTY_SIZE_SELECTION);
   };
 
   const handleNavigateFromProduct = (
@@ -487,7 +510,7 @@ function HazeApp() {
     setActiveDepartment(null);
     setActiveSubcategories([]);
     setActiveBrands([]);
-    setActiveSizes([]);
+    setActiveSizes(EMPTY_SIZE_SELECTION);
     setActiveUniverse(null);
     setSortMode('relevance');
     setCurrentPage(1);
@@ -583,7 +606,7 @@ function HazeApp() {
             onClearSubcategories={() => setActiveSubcategories([])}
             onToggleBrand={handleToggleBrand}
             onToggleSize={handleToggleSize}
-            onClearSizes={() => setActiveSizes([])}
+            onClearSizes={handleClearSizes}
             onClearUniverse={() => {
               setActiveUniverse(null);
               setCurrentPage(1);
@@ -613,7 +636,7 @@ function HazeApp() {
               onClearSubcategories={() => setActiveSubcategories([])}
               onToggleBrand={handleToggleBrand}
               onToggleSize={handleToggleSize}
-              onClearSizes={() => setActiveSizes([])}
+              onClearSizes={handleClearSizes}
               onSubmitSearch={() => {
                 setCurrentPage(1);
                 openCatalogView();
@@ -676,7 +699,7 @@ function HazeApp() {
                       <ProductCard
                         key={product.id}
                         product={product}
-                        selectedSizes={activeSizes}
+                        selectedSizes={getSelectedSizesForProduct(product, activeSizes)}
                         onSelect={(item) => setSelectedProduct(item)}
                       />
                     ))}
@@ -723,7 +746,7 @@ function HazeApp() {
 
       <CompareDrawer
         product={selectedProduct}
-        selectedSizes={activeSizes}
+        selectedSizes={selectedProduct ? getSelectedSizesForProduct(selectedProduct, activeSizes) : []}
         onClose={() => setSelectedProduct(null)}
         onNavigateCategory={handleNavigateFromProduct}
       />

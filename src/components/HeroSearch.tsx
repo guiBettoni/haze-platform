@@ -1,6 +1,6 @@
 import { Search, X } from 'lucide-react';
 import type { FormEvent } from 'react';
-import type { Department, Subcategory } from '../types';
+import { SIZE_GROUP_LABELS, SIZE_GROUP_ORDER, type Department, type SizeGroup, type SizeSelection, type Subcategory } from '../types';
 import hazePsychedelicArt from '../assets/images/haze_psychedelic_art_1798302445397.jpg';
 import {
   TaxonomyFilterBar,
@@ -16,8 +16,8 @@ interface HeroSearchProps {
   activeSubcategories: Subcategory[];
   brands: BrandCount[];
   activeBrands: string[];
-  availableSizes: SizeCount[];
-  activeSizes: string[];
+  availableSizes: Record<SizeGroup, SizeCount[]>;
+  activeSizes: SizeSelection;
   totalCount: number;
   filteredCount: number;
   onQueryChange: (value: string) => void;
@@ -25,8 +25,8 @@ interface HeroSearchProps {
   onToggleSubcategory: (subcategory: Subcategory) => void;
   onClearSubcategories: () => void;
   onToggleBrand: (brand: string) => void;
-  onToggleSize: (size: string) => void;
-  onClearSizes: () => void;
+  onToggleSize: (group: SizeGroup, size: string) => void;
+  onClearSizes: (group?: SizeGroup) => void;
   onSubmitSearch: () => void;
 }
 
@@ -50,6 +50,7 @@ export function HeroSearch({
   onClearSizes,
   onSubmitSearch,
 }: HeroSearchProps) {
+  const selectedSizeSummary = SIZE_GROUP_ORDER.flatMap((group) => activeSizes[group].map((size) => `${SIZE_GROUP_LABELS[group]} ${size}`)).join(', ');
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     onSubmitSearch();
@@ -174,7 +175,7 @@ export function HeroSearch({
           <p className="mt-4 text-[13px] text-[#5C5B57] tabular-nums">
             {filteredCount} {filteredCount === 1 ? 'peça disponível' : 'peças disponíveis'} no
             catálogo
-            {activeSizes.length > 0 ? ` nos tamanhos ${activeSizes.join(', ')}` : ''}
+            {selectedSizeSummary ? ` nos tamanhos ${selectedSizeSummary}` : ''}
           </p>
         )}
       </div>

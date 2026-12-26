@@ -19,9 +19,11 @@ export type Subcategory =
   | 'moletons'
   | 'calcas'
   | 'shorts-feminino'
+  | 'masculino'
   | 'tenis'
   | 'chinelos'
   | 'bones'
+  | 'toucas'
   | 'mochilas-bolsas'
   | 'carteiras-meias'
   | 'oculos-relogios'
@@ -29,6 +31,19 @@ export type Subcategory =
   | 'equipamentos';
 
 export type Universe = 'skate' | 'surf' | 'stoner-vintage';
+
+export type SizeGroup = 'top' | 'bottom' | 'footwear';
+export type ProductGender = 'masculino' | 'feminino' | 'unissex';
+
+export type SizeSelection = Record<SizeGroup, string[]>;
+
+export const SIZE_GROUP_ORDER: SizeGroup[] = ['top', 'bottom', 'footwear'];
+
+export const SIZE_GROUP_LABELS: Record<SizeGroup, string> = {
+  top: 'Parte de cima',
+  bottom: 'Parte de baixo',
+  footwear: 'Calçado',
+};
 
 export interface StoreOffer {
   id: string;
@@ -56,6 +71,8 @@ export interface Product {
   category: Category;
   department?: Department;
   subcategory?: Subcategory;
+  /** Gender only when the source title/category makes it explicit. */
+  gender?: ProductGender;
   universe: Universe;
   imageUrl: string;
   description: string; // curta e direta: tecido, gramatura, caimento
@@ -166,10 +183,12 @@ export const DEPARTMENT_SUBCATEGORIES: Record<Department, Subcategory[]> = {
     'moletons',
     'jaquetas',
     'shorts-feminino',
+    'masculino',
   ],
   calcados: ['tenis', 'chinelos'],
   acessorios: [
     'bones',
+    'toucas',
     'mochilas-bolsas',
     'carteiras-meias',
     'oculos-relogios',
@@ -183,10 +202,12 @@ export const SUBCATEGORY_LABELS: Record<Subcategory, string> = {
   jaquetas: 'Jaquetas',
   moletons: 'Moletons',
   calcas: 'Calças',
-  'shorts-feminino': 'Shorts e Feminino',
+  'shorts-feminino': 'Feminino',
+  masculino: 'Masculino',
   tenis: 'Tênis',
   chinelos: 'Chinelos',
   bones: 'Bonés',
+  toucas: 'Gorros e toucas',
   'mochilas-bolsas': 'Mochilas e Bolsas',
   'carteiras-meias': 'Carteiras e Meias',
   'oculos-relogios': 'Óculos e Relógios',

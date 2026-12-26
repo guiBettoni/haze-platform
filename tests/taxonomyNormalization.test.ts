@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { classifyTaxonomy, sortSizes } from '../src/lib/taxonomy';
+import { classifyProductGender, classifyTaxonomy, getProductSizeGroup, sortSizes } from '../src/lib/taxonomy';
 import { normalizeSizeToken } from '../src/services/catalogService';
-import { SUBCATEGORY_LABELS } from '../src/types';
+import { SUBCATEGORY_LABELS, type Product } from '../src/types';
 
 test('prioriza bermudas e shorts antes de termos ambíguos de calças', () => {
   for (const title of [
@@ -61,4 +61,27 @@ test('normaliza rótulos sem limitar tamanhos reais a uma lista fixa', () => {
     '2XL',
     '3XL',
   ]);
+});
+
+test('separa Feminino de shorts e gorros de bonés', () => {
+  assert.deepEqual(classifyTaxonomy('Shorts Feminino'), { department: 'vestuario', subcategory: 'shorts-feminino' });
+  assert.deepEqual(classifyTaxonomy('Camiseta Feminina'), { department: 'vestuario', subcategory: 'shorts-feminino' });
+  assert.deepEqual(classifyTaxonomy('Camiseta Masculina'), { department: 'vestuario', subcategory: 'masculino' });
+  assert.deepEqual(classifyTaxonomy('Gorro de tricô'), { department: 'acessorios', subcategory: 'toucas' });
+  assert.deepEqual(classifyTaxonomy('Boné trucker'), { department: 'acessorios', subcategory: 'bones' });
+  assert.equal(SUBCATEGORY_LABELS['shorts-feminino'], 'Feminino');
+  assert.equal(SUBCATEGORY_LABELS.masculino, 'Masculino');
+  assert.equal(SUBCATEGORY_LABELS.toucas, 'Gorros e toucas');
+});
+
+test('distingue gênero explícito e separa tamanhos por tipo de peça', () => {
+  assert.equal(classifyProductGender('Camiseta feminina'), 'feminino');
+  assert.equal(classifyProductGender('Camiseta masculina'), 'masculino');
+  assert.equal(classifyProductGender('Camiseta regular'), undefined);
+  const product = (name: string, category: Product['category'] = 'camiseta'): Product => ({
+    id: name, slug: name, brand: 'Teste', name, category, universe: 'surf', imageUrl: '', description: '', offers: [], priceHistory: [],
+  });
+  assert.equal(getProductSizeGroup(product('Camiseta')), 'top');
+  assert.equal(getProductSizeGroup(product('Shorts Feminino')), 'bottom');
+  assert.equal(getProductSizeGroup(product('Tênis skate', 'tenis')), 'footwear');
 });

@@ -26,7 +26,12 @@ import * as cheerio from 'cheerio';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { classifyTaxonomy, mapSubcategoryToLegacyCategory, normalizeBrandName } from '../src/lib/taxonomy';
+import {
+  classifyProductGender,
+  classifyTaxonomy,
+  mapSubcategoryToLegacyCategory,
+  normalizeBrandName,
+} from '../src/lib/taxonomy';
 import type { Category, Product, StoreOffer, Universe } from '../src/types';
 
 type StorePlatform = 'universal-jsonld' | 'climba' | 'nuvemshop' | 'vtex' | 'shopify';
@@ -61,6 +66,7 @@ interface StoreMetrics {
   parseErrors: number;
   status: StoreRunStatus;
   notes: string[];
+  brandCounts: Record<string, number>;
 }
 
 interface NuvemshopVariant {
@@ -187,7 +193,21 @@ class ParseError extends Error {
   }
 }
 
-const TARGET_BRANDS = ['lost', 'mcd', 'quiksilver', 'rip curl', 'ripcurl', 'oakley', 'rvca', 'hang loose', 'hangloose'];
+const TARGET_BRANDS = [
+  'lost',
+  'mcd',
+  'quiksilver',
+  'rip curl',
+  'ripcurl',
+  'oakley',
+  'rvca',
+  'hang loose',
+  'hangloose',
+  'okdok',
+  'ok dok',
+  'hurley',
+  'volcom',
+];
 
 const REQUEST_TIMEOUT_MS = 16000;
 const REQUEST_DELAY_MS = 320;
@@ -526,6 +546,9 @@ function inferBrand(title: string, store: StoreTarget, explicitBrand?: string): 
   if (t.includes('rvca')) return normalizeBrandName('RVCA');
   if (t.includes('mcd')) return normalizeBrandName('MCD');
   if (t.includes('lost')) return normalizeBrandName('Lost');
+  if (t.includes('okdok') || t.includes('ok dok')) return normalizeBrandName('Okdok');
+  if (t.includes('hurley')) return normalizeBrandName('Hurley');
+  if (t.includes('volcom')) return normalizeBrandName('Volcom');
   return normalizeBrandName(store.name);
 }
 
@@ -839,7 +862,17 @@ function createMetrics(store: StoreTarget): StoreMetrics {
     parseErrors: 0,
     status: 'ok',
     notes: [],
+    brandCounts: {},
   };
+}
+
+function countProductsByBrand(products: Product[]): Record<string, number> {
+  const counts = new Map<string, number>();
+  for (const product of products) {
+    const brand = normalizeBrandName(product.brand);
+    if (brand) counts.set(brand, (counts.get(brand) ?? 0) + 1);
+  }
+  return Object.fromEntries([...counts].sort(([a], [b]) => a.localeCompare(b, 'pt-BR')));
 }
 
 // --- Adapter 1: Nuvemshop (lost.com.br, mcdbrasil.com e lojas Nuvemshop) ---
@@ -1946,11 +1979,13 @@ function mergeAndGuard(all: Product[]): { catalog: Product[]; rejectedGlobal: Ma
           maxOrig > lowestPrice ? Math.round(((maxOrig - lowestPrice) / maxOrig) * 100) : undefined;
         const storeCount = new Set(sortedOffers.map((o) => normalizeText(o.storeName))).size;
         const taxonomy = classifyTaxonomy(p.name, p.category, sortedOffers[0]?.storeUrl ?? '');
+        const gender = classifyProductGender(p.name, p.description);
         return {
           ...p,
           category: mapSubcategoryToLegacyCategory(taxonomy.subcategory),
           department: taxonomy.department,
           subcategory: taxonomy.subcategory,
+          ...(gender ? { gender } : {}),
           offers: sortedOffers,
           lowestPrice,
           discountPercent,
@@ -2140,6 +2175,7 @@ async function main() {
     if (shouldRetainSnapshot) {
       combinedForMerge.push(...previousStoreRecords);
       metrics.retainedFromSnapshot = previousStoreRecords.length;
+      metrics.brandCounts = countProductsByBrand(previousStoreRecords);
       metrics.status = 'retained_snapshot';
       addNote(
         metrics,
@@ -2150,6 +2186,7 @@ async function main() {
       console.warn(`  -> ALERTA: ${metrics.notes[metrics.notes.length - 1]}`);
     } else {
       combinedForMerge.push(...items);
+      metrics.brandCounts = countProductsByBrand(storeCheck.catalog);
       if (metrics.approved === 0) {
         if (metrics.connectionErrors > 0 || metrics.httpErrors > 0 || metrics.parseErrors > 0) {
           metrics.status = 'failed';
@@ -2186,8 +2223,18 @@ async function main() {
     if (row.notes.length > 0) {
       console.log(`  notas: ${row.notes.join('; ')}`);
     }
+    console.log(
+      `  marcas (produtos únicos na loja): ${Object.entries(row.brandCounts)
+        .map(([brand, count]) => `${brand}=${count}`)
+        .join(' | ') || 'nenhum'}`,
+    );
   }
   console.log(`TOTAL FINAL APÓS DEDUPLICAÇÃO E DATA GUARD: ${finalCatalog.length} produtos.`);
+  console.log(
+    `TOTAL POR MARCA (catálogo deduplicado): ${Object.entries(countProductsByBrand(finalCatalog))
+      .map(([brand, count]) => `${brand}=${count}`)
+      .join(' | ') || 'nenhum'}`,
+  );
 
   if (!dryRun) {
     await writeJsonAtomic(outPath, finalCatalog);

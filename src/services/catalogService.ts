@@ -28,6 +28,7 @@ import {
 } from '../types';
 import { upcastLegacyCatalogV1 } from '../lib/catalogV2';
 import {
+  classifyProductGender,
   classifyTaxonomy,
   mapSubcategoryToLegacyCategory,
   normalizeBrandName,
@@ -1081,6 +1082,7 @@ function validateExternalProduct(raw: unknown): PublicProduct | null {
   const name = obj.name.trim();
   const taxonomy = classifyTaxonomy(name, rawCategory, offers[0]?.storeUrl ?? '');
   const category = mapSubcategoryToLegacyCategory(taxonomy.subcategory);
+  const gender = classifyProductGender(name, typeof obj.description === 'string' ? obj.description : '');
 
   return {
     id: obj.id,
@@ -1090,6 +1092,7 @@ function validateExternalProduct(raw: unknown): PublicProduct | null {
     category,
     department: taxonomy.department,
     subcategory: taxonomy.subcategory,
+    ...(gender ? { gender } : {}),
     universe,
     imageUrl,
     description: typeof obj.description === 'string' ? obj.description.trim() : '',
