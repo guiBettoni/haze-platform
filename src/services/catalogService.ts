@@ -21,13 +21,17 @@ import {
   SUBCATEGORY_LABELS,
   UNIVERSE_LABELS,
   type Category as PublicCategory,
+  type CatalogProductV2,
   type Product as PublicProduct,
   type StoreOffer,
   type Universe,
 } from '../types';
+import { upcastLegacyCatalogV1 } from '../lib/catalogV2';
 import {
   classifyTaxonomy,
   mapSubcategoryToLegacyCategory,
+  normalizeBrandName,
+  sortSizes as sortTaxonomySizes,
 } from '../lib/taxonomy';
 import type {
   AvailabilityHistoryEntry,
@@ -702,10 +706,6 @@ export async function updateBrandStatus(brandId: string, status: BrandStatus): P
 
 // --- Public Catalog Feed Layer (JSON / API / Supabase + cross-store merge) ---
 
-const CANONICAL_NUMERIC_SIZES = ['36', '38', '40', '42', '44', '46', '48'];
-const CANONICAL_ALPHA_SIZES = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'U'];
-const SIZE_ORDER = [...CANONICAL_NUMERIC_SIZES, ...CANONICAL_ALPHA_SIZES];
-
 const VALID_CATEGORIES = new Set<PublicCategory>([
   'camiseta',
   'boardshort',
@@ -754,59 +754,16 @@ export function normalizeSizeToken(raw: string): string | null {
 
     if (!cleaned) continue;
 
-    const numMatch = cleaned.match(/\b(36|38|40|42|44|46|48)\b/);
-    if (numMatch) return numMatch[1];
+    const numericMatch = cleaned.match(/(?:^|\s)(\d{1,3}(?:[.,]\d+)?)(?:\s|$)/);
+    if (numericMatch) return numericMatch[1].replace(',', '.');
 
-    const token = cleaned.split(' ')[0];
-    const aliasMap: Record<string, string> = {
-      XS: 'PP',
-      PP: 'PP',
-      S: 'P',
-      SM: 'P',
-      SMALL: 'P',
-      PEQUENO: 'P',
-      P: 'P',
-      M: 'M',
-      MD: 'M',
-      MED: 'M',
-      MEDIUM: 'M',
-      MEDIO: 'M',
-      L: 'G',
-      LG: 'G',
-      LARGE: 'G',
-      GRANDE: 'G',
-      G: 'G',
-      XL: 'GG',
-      EXTRA: 'GG',
-      GG: 'GG',
-      XXL: 'XG',
-      '2XL': 'XG',
-      '3XL': 'XG',
-      XXXL: 'XG',
-      XG: 'XG',
-      XGG: 'XG',
-      U: 'U',
-      UN: 'U',
-      UNICO: 'U',
-      UNIQUE: 'U',
-      OS: 'U',
-    };
-
-    if (aliasMap[token]) return aliasMap[token];
-    if (CANONICAL_ALPHA_SIZES.includes(token)) return token;
+    return cleaned.split(' ')[0];
   }
   return null;
 }
 
 function sortSizes(sizes: string[]): string[] {
-  return [...sizes].sort((a, b) => {
-    const ia = SIZE_ORDER.indexOf(a);
-    const ib = SIZE_ORDER.indexOf(b);
-    if (ia === -1 && ib === -1) return a.localeCompare(b, 'pt-BR');
-    if (ia === -1) return 1;
-    if (ib === -1) return -1;
-    return ia - ib;
-  });
+  return sortTaxonomySizes(sizes);
 }
 
 /**
@@ -945,8 +902,9 @@ function consolidateOffersByStore(offers: StoreOffer[]): StoreOffer[] {
 export function mergeOffersByProduct(incoming: PublicProduct[]): PublicProduct[] {
   const grouped = new Map<string, PublicProduct>();
 
-  for (const item of incoming) {
-    if (!item || !item.name || !item.brand) continue;
+  for (const rawItem of incoming) {
+    if (!rawItem || !rawItem.name || !rawItem.brand) continue;
+    const item: PublicProduct = { ...rawItem, brand: normalizeBrandName(rawItem.brand) };
     const key = getMergeMatchKey(item);
 
     const sanitizedOffers: StoreOffer[] = [];
@@ -1127,7 +1085,7 @@ function validateExternalProduct(raw: unknown): PublicProduct | null {
   return {
     id: obj.id,
     slug: typeof obj.slug === 'string' && obj.slug ? obj.slug : slugify(`${obj.brand}-${name}`),
-    brand: obj.brand.trim(),
+    brand: normalizeBrandName(obj.brand),
     name,
     category,
     department: taxonomy.department,
@@ -1154,13 +1112,20 @@ export interface FetchCatalogOptions {
   signal?: AbortSignal;
 }
 
+export interface FetchExternalCatalogOptions {
+  endpoint?: string;
+  signal?: AbortSignal;
+}
+
 /**
  * Carrega o catálogo público a partir de JSON externo/API/Supabase (padrão: `/catalog.json`),
  * mescla opcionalmente com registros do Firestore via `mergeOffersByProduct` e faz fallback
  * limpo para array vazio se ainda não houver dados disponíveis.
  */
-export async function fetchCatalog(options: FetchCatalogOptions = {}): Promise<PublicProduct[]> {
-  const configuredUrl = (import.meta.env.VITE_CATALOG_API_URL as string | undefined)?.trim();
+export async function fetchExternalCatalog(
+  options: FetchExternalCatalogOptions = {},
+): Promise<PublicProduct[]> {
+  const configuredUrl = (import.meta.env?.VITE_CATALOG_API_URL as string | undefined)?.trim();
   const endpoint = options.endpoint || configuredUrl || '/catalog.json';
   const externalProducts: PublicProduct[] = [];
 
@@ -1195,9 +1160,30 @@ export async function fetchCatalog(options: FetchCatalogOptions = {}): Promise<P
     }
   }
 
-  const combined = [...externalProducts, ...(options.firestoreProducts ?? [])];
+  return externalProducts;
+}
+
+/** Merge already loaded sources in memory without performing another fetch. */
+export function mergeCatalogSources(
+  externalProducts: PublicProduct[],
+  firestoreProducts: PublicProduct[] = [],
+): PublicProduct[] {
+  const combined = [...externalProducts, ...firestoreProducts];
   if (combined.length === 0) return [];
   return mergeOffersByProduct(combined);
+}
+
+/** Compatibility API for callers that still want fetch plus merge in one call. */
+export async function fetchCatalog(options: FetchCatalogOptions = {}): Promise<PublicProduct[]> {
+  const externalProducts = await fetchExternalCatalog(options);
+  return mergeCatalogSources(externalProducts, options.firestoreProducts ?? []);
+}
+
+/** Read-only v2 projection for diagnostics; the storefront continues to use v1. */
+export async function fetchCatalogV2ForDiagnostics(
+  options: FetchCatalogOptions = {},
+): Promise<CatalogProductV2[]> {
+  return upcastLegacyCatalogV1(await fetchCatalog(options));
 }
 
 // --- Smart Frontend Search (Fuse.js + Surfwear Synonyms + Accent Normalization) ---

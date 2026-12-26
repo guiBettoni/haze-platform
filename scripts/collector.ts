@@ -26,7 +26,7 @@ import * as cheerio from 'cheerio';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { classifyTaxonomy, mapSubcategoryToLegacyCategory } from '../src/lib/taxonomy';
+import { classifyTaxonomy, mapSubcategoryToLegacyCategory, normalizeBrandName } from '../src/lib/taxonomy';
 import type { Category, Product, StoreOffer, Universe } from '../src/types';
 
 type StorePlatform = 'universal-jsonld' | 'climba' | 'nuvemshop' | 'vtex' | 'shopify';
@@ -516,17 +516,17 @@ function inferUniverse(category: Category, text: string, fallback: Universe = 's
 }
 
 function inferBrand(title: string, store: StoreTarget, explicitBrand?: string): string {
-  if (explicitBrand && explicitBrand.trim().length > 0) return explicitBrand.trim().slice(0, 80);
-  if (store.brandHint) return store.brandHint;
+  if (explicitBrand && explicitBrand.trim().length > 0) return normalizeBrandName(explicitBrand.trim().slice(0, 80));
+  if (store.brandHint) return normalizeBrandName(store.brandHint);
   const t = normalizeText(title);
-  if (t.includes('quiksilver')) return 'Quiksilver';
-  if (t.includes('rip curl') || t.includes('ripcurl')) return 'Rip Curl';
-  if (t.includes('hang loose') || t.includes('hangloose')) return 'Hang Loose';
-  if (t.includes('oakley')) return 'Oakley';
-  if (t.includes('rvca')) return 'RVCA';
-  if (t.includes('mcd')) return 'MCD';
-  if (t.includes('lost')) return 'Lost';
-  return store.name;
+  if (t.includes('quiksilver')) return normalizeBrandName('Quiksilver');
+  if (t.includes('rip curl') || t.includes('ripcurl')) return normalizeBrandName('Rip Curl');
+  if (t.includes('hang loose') || t.includes('hangloose')) return normalizeBrandName('Hang Loose');
+  if (t.includes('oakley')) return normalizeBrandName('Oakley');
+  if (t.includes('rvca')) return normalizeBrandName('RVCA');
+  if (t.includes('mcd')) return normalizeBrandName('MCD');
+  if (t.includes('lost')) return normalizeBrandName('Lost');
+  return normalizeBrandName(store.name);
 }
 
 function normalizeProductKey(brand: string, name: string): string {
@@ -1891,7 +1891,9 @@ function mergeAndGuard(all: Product[]): { catalog: Product[]; rejectedGlobal: Ma
   const grouped = new Map<string, Product>();
   const rejectedGlobal = new Map<string, number>();
 
-  for (const item of all) {
+  for (const rawItem of all) {
+    // Normalize products from current collection and retained store snapshots alike.
+    const item: Product = { ...rawItem, brand: normalizeBrandName(rawItem.brand) };
     const storeKey = normalizeText(item.offers?.[0]?.storeName ?? '');
     if (!item.brand || !item.name || !isValidImageUrl(item.imageUrl)) {
       if (storeKey) rejectedGlobal.set(storeKey, (rejectedGlobal.get(storeKey) ?? 0) + 1);

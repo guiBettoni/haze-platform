@@ -16,41 +16,76 @@ export interface DepartmentCount {
   subcategories: SubcategoryCount[];
 }
 
+export interface BrandCount {
+  key: string;
+  count: number;
+}
+
+export interface SizeCount {
+  size: string;
+  count: number;
+}
+
 interface TaxonomyFilterBarProps {
   departments: DepartmentCount[];
   totalCount: number;
   activeDepartment: Department | null;
-  activeSubcategory: Subcategory | null;
-  availableSizes: string[];
-  activeSize: string;
+  activeSubcategories: string[];
+  brands: BrandCount[];
+  activeBrands: string[];
+  availableSizes: SizeCount[];
+  activeSizes: string[];
   onSelectDepartment: (department: Department | null) => void;
-  onSelectSubcategory: (subcategory: Subcategory | null) => void;
-  onSelectSize: (size: string) => void;
+  onToggleSubcategory: (subcategory: Subcategory) => void;
+  onClearSubcategories: () => void;
+  onToggleBrand: (brand: string) => void;
+  onToggleSize: (size: string) => void;
+  onClearSizes: () => void;
 }
 
 export function TaxonomyFilterBar({
   departments,
   totalCount,
   activeDepartment,
-  activeSubcategory,
+  activeSubcategories,
+  brands,
+  activeBrands,
   availableSizes,
-  activeSize,
+  activeSizes,
   onSelectDepartment,
-  onSelectSubcategory,
-  onSelectSize,
+  onToggleSubcategory,
+  onClearSubcategories,
+  onToggleBrand,
+  onToggleSize,
+  onClearSizes,
 }: TaxonomyFilterBarProps) {
-  const selectedDeptEntry = activeDepartment
-    ? departments.find((d) => d.key === activeDepartment) ?? null
-    : null;
+  const allSubcategories = departments.flatMap((department) => department.subcategories);
+  const visibleSubcategories = activeDepartment
+    ? allSubcategories.filter(
+        (subcategory) =>
+          departments.find((department) => department.key === activeDepartment)?.subcategories.some(
+            (entry) => entry.key === subcategory.key,
+          ) || activeSubcategories.includes(subcategory.key),
+      )
+    : allSubcategories;
+  const brandOptions = [
+    ...brands,
+    ...activeBrands
+      .filter((brand) => !brands.some((option) => option.key === brand))
+      .map((key) => ({ key, count: 0 })),
+  ];
+  const sizeOptions = [
+    ...availableSizes,
+    ...activeSizes
+      .filter((size) => !availableSizes.some((option) => option.size === size))
+      .map((size) => ({ size, count: 0 })),
+  ];
 
   return (
-    <div className="space-y-4">
-      {/* Level 1: Department */}
+    <div className="space-y-4 text-[#1D221C]">
       {departments.length > 0 && (
         <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-          <span className="text-xs font-medium text-[#5C5B57] shrink-0 sm:w-28">
-            Departamento
-          </span>
+          <span className="text-xs font-medium shrink-0 sm:w-28">Departamento</span>
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
@@ -58,44 +93,28 @@ export function TaxonomyFilterBar({
               onClick={() => onSelectDepartment(null)}
               className={`h-9 px-3.5 text-[13px] font-medium rounded-full border transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
                 activeDepartment === null
-                  ? 'bg-[#141413] text-[#F7F6F2] border-[#141413]'
-                  : 'bg-white text-[#141413] border-[#E4E2DA] hover:border-[#141413]/40'
+                  ? 'bg-[#1D221C] text-[#F7F6F2] border-[#1D221C]'
+                  : 'bg-white text-[#1D221C] border-[#1D221C]/15 hover:border-[#1D221C]/40'
               }`}
             >
-              Tudo
-              {totalCount > 0 && (
-                <span
-                  className={`ml-1.5 text-xs ${
-                    activeDepartment === null ? 'text-[#F7F6F2]/75' : 'text-[#5C5B57]'
-                  }`}
-                >
-                  {totalCount}
-                </span>
-              )}
+              Tudo <span className="ml-1.5 text-xs opacity-70">{totalCount}</span>
             </button>
-
-            {departments.map((dept) => {
-              const isActive = activeDepartment === dept.key;
+            {departments.map((department) => {
+              const selected = activeDepartment === department.key;
               return (
                 <button
-                  key={dept.key}
+                  key={department.key}
                   type="button"
-                  aria-pressed={isActive}
-                  onClick={() => onSelectDepartment(isActive ? null : dept.key)}
+                  aria-pressed={selected}
+                  onClick={() => onSelectDepartment(selected ? null : department.key)}
                   className={`h-9 px-3.5 text-[13px] font-medium rounded-full border transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
-                    isActive
-                      ? 'bg-[#141413] text-[#F7F6F2] border-[#141413]'
-                      : 'bg-white text-[#141413] border-[#E4E2DA] hover:border-[#141413]/40'
+                    selected
+                      ? 'bg-[#1D221C] text-[#F7F6F2] border-[#1D221C]'
+                      : 'bg-white text-[#1D221C] border-[#1D221C]/15 hover:border-[#1D221C]/40'
                   }`}
                 >
-                  {DEPARTMENT_LABELS[dept.key]}
-                  <span
-                    className={`ml-1.5 text-xs ${
-                      isActive ? 'text-[#F7F6F2]/75' : 'text-[#5C5B57]'
-                    }`}
-                  >
-                    {dept.count}
-                  </span>
+                  {DEPARTMENT_LABELS[department.key]}
+                  <span className="ml-1.5 text-xs opacity-70">{department.count}</span>
                 </button>
               );
             })}
@@ -103,41 +122,64 @@ export function TaxonomyFilterBar({
         </div>
       )}
 
-      {/* Level 2: Subcategory (only revealed when a department with real items is active) */}
-      {selectedDeptEntry && selectedDeptEntry.subcategories.length > 0 && (
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-3 border-t border-[#E4E2DA]">
-          <span className="text-xs font-medium text-[#5C5B57] shrink-0 sm:w-28">
-            Subcategoria
-          </span>
+      {visibleSubcategories.length > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-start gap-2 pt-3 border-t border-[#1D221C]/10">
+          <span className="text-xs font-medium shrink-0 sm:w-28 sm:pt-2">Subcategorias</span>
           <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              aria-pressed={activeSubcategory === null}
-              onClick={() => onSelectSubcategory(null)}
-              className={`h-8 px-3 text-xs font-medium rounded-full border transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
-                activeSubcategory === null
-                  ? 'bg-[#EFECE6] text-[#141413] border-[#141413]/40 font-semibold'
-                  : 'bg-transparent text-[#5C5B57] border-[#E4E2DA] hover:text-[#141413] hover:border-[#141413]/30'
-              }`}
-            >
-              Todas ({selectedDeptEntry.count})
-            </button>
-
-            {selectedDeptEntry.subcategories.map((sub) => {
-              const isActive = activeSubcategory === sub.key;
+            {visibleSubcategories.map((subcategory) => {
+              const selected = activeSubcategories.includes(subcategory.key);
               return (
                 <button
-                  key={sub.key}
+                  key={subcategory.key}
                   type="button"
-                  aria-pressed={isActive}
-                  onClick={() => onSelectSubcategory(isActive ? null : sub.key)}
+                  aria-pressed={selected}
+                  onClick={() => onToggleSubcategory(subcategory.key)}
                   className={`h-8 px-3 text-xs font-medium rounded-full border transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
-                    isActive
-                      ? 'bg-[#B8E600] text-[#141413] border-[#141413]/20 font-semibold'
-                      : 'bg-transparent text-[#141413] border-[#E4E2DA] hover:bg-[#EFECE6]'
+                    selected
+                      ? 'bg-[#B8E600] text-[#1D221C] border-[#1D221C]/20 font-semibold'
+                      : 'bg-transparent text-[#1D221C] border-[#1D221C]/15 hover:bg-[#F7F6F2]'
                   }`}
                 >
-                  {SUBCATEGORY_LABELS[sub.key]} ({sub.count})
+                  {SUBCATEGORY_LABELS[subcategory.key]} ({subcategory.count})
+                </button>
+              );
+            })}
+            {activeSubcategories.length > 0 && (
+              <button
+                type="button"
+                onClick={onClearSubcategories}
+                className="ml-1 text-xs underline underline-offset-4 cursor-pointer"
+              >
+                Limpar subcategorias
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {brandOptions.length > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-start gap-2 pt-3 border-t border-[#1D221C]/10">
+          <span className="text-xs font-medium shrink-0 sm:w-28 sm:pt-2">Marcas</span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {brandOptions.map((brand) => {
+              const selected = activeBrands.includes(brand.key);
+              const disabled = brand.count === 0 && !selected;
+              return (
+                <button
+                  key={brand.key}
+                  type="button"
+                  aria-pressed={selected}
+                  disabled={disabled}
+                  onClick={() => onToggleBrand(brand.key)}
+                  className={`h-8 px-3 text-xs font-medium rounded-full border transition-colors whitespace-nowrap tabular-nums ${
+                    selected
+                      ? 'bg-[#B8E600] text-[#1D221C] border-[#1D221C]/20 font-semibold cursor-pointer'
+                      : disabled
+                        ? 'bg-[#F7F6F2] text-[#1D221C]/35 border-[#1D221C]/10 cursor-not-allowed'
+                        : 'bg-white text-[#1D221C] border-[#1D221C]/15 hover:border-[#1D221C]/40 cursor-pointer'
+                  }`}
+                >
+                  {brand.key} ({brand.count})
                 </button>
               );
             })}
@@ -145,38 +187,39 @@ export function TaxonomyFilterBar({
         </div>
       )}
 
-      {/* Orthogonal Size Filter — dynamically computed from active category scope */}
-      {availableSizes.length > 0 && (
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-3 border-t border-[#E4E2DA]">
-          <span className="text-xs font-medium text-[#5C5B57] shrink-0 sm:w-28">
-            Seu tamanho:
-          </span>
+      {sizeOptions.length > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-start gap-2 pt-3 border-t border-[#1D221C]/10">
+          <span className="text-xs font-medium shrink-0 sm:w-28 sm:pt-2">Tamanhos em estoque</span>
           <div className="flex flex-wrap items-center gap-1.5">
-            {availableSizes.map((size) => {
-              const isSelected = activeSize.toUpperCase() === size.toUpperCase();
+            {sizeOptions.map(({ size, count }) => {
+              const selected = activeSizes.includes(size);
+              const disabled = count === 0;
               return (
                 <button
                   key={size}
                   type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => onSelectSize(isSelected ? '' : size)}
-                  className={`min-w-[38px] h-9 px-2.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer tabular-nums whitespace-nowrap ${
-                    isSelected
-                      ? 'bg-[#B8E600] text-[#141413] border-[#96BD00] font-semibold'
-                      : 'bg-white text-[#141413] border-[#E4E2DA] hover:border-[#141413]/40'
+                  aria-pressed={selected}
+                  disabled={disabled}
+                  onClick={() => onToggleSize(size)}
+                  className={`min-w-[48px] h-9 px-2.5 text-xs font-medium rounded-lg border transition-colors tabular-nums whitespace-nowrap ${
+                    selected
+                      ? 'bg-[#B8E600] text-[#1D221C] border-[#1D221C]/20 font-semibold cursor-pointer'
+                      : disabled
+                        ? 'bg-[#F7F6F2] text-[#1D221C]/35 border-[#1D221C]/10 cursor-not-allowed'
+                        : 'bg-white text-[#1D221C] border-[#1D221C]/15 hover:border-[#1D221C]/40 cursor-pointer'
                   }`}
                 >
-                  {size}
+                  {size} ({count})
                 </button>
               );
             })}
-            {activeSize && (
+            {activeSizes.length > 0 && (
               <button
                 type="button"
-                onClick={() => onSelectSize('')}
-                className="ml-1.5 text-xs text-[#5C5B57] underline underline-offset-4 hover:text-[#141413] cursor-pointer whitespace-nowrap"
+                onClick={onClearSizes}
+                className="ml-1 text-xs underline underline-offset-4 cursor-pointer"
               >
-                Limpar tamanho
+                Limpar tamanhos
               </button>
             )}
           </div>

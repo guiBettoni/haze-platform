@@ -1,4 +1,4 @@
-import { formatBRLValue, getBestOffer, getMinPrice } from '../lib/catalogAdapter';
+import { formatBRLValue } from '../lib/catalogAdapter';
 import {
   formatBrandDisplay,
   formatProductDisplayTitle,
@@ -9,16 +9,26 @@ import { SUBCATEGORY_LABELS, type Product } from '../types';
 
 interface ProductCardProps {
   product: Product;
+  selectedSizes?: string[];
   onSelect: (product: Product) => void;
 }
 
-export function ProductCard({ product, onSelect }: ProductCardProps) {
-  const minPrice = getMinPrice(product);
-  const bestOffer = getBestOffer(product);
-  const inStockOffers = product.offers.filter((o) => o.inStock);
+export function ProductCard({ product, selectedSizes = [], onSelect }: ProductCardProps) {
+  const normalizedSelectedSizes = selectedSizes.map((size) => size.trim().toUpperCase());
+  const sizeScopedOffers = normalizedSelectedSizes.length > 0
+    ? product.offers.filter(
+        (offer) =>
+          offer.inStock &&
+          offer.sizesAvailable.some((size) => normalizedSelectedSizes.includes(size.trim().toUpperCase())),
+      )
+    : product.offers;
+  const inStockOffers = sizeScopedOffers.filter((offer) => offer.inStock);
+  const pricePool = inStockOffers.length > 0 ? inStockOffers : sizeScopedOffers;
+  const bestOffer = [...pricePool].sort((a, b) => a.price - b.price)[0] ?? null;
+  const minPrice = bestOffer?.price ?? null;
   const uniqueStoreNames = Array.from(
     new Set(
-      (inStockOffers.length > 0 ? inStockOffers : product.offers).map((o) =>
+      (inStockOffers.length > 0 ? inStockOffers : sizeScopedOffers).map((o) =>
         o.storeName.trim(),
       ),
     ),
@@ -29,7 +39,7 @@ export function ProductCard({ product, onSelect }: ProductCardProps) {
   const displayTitle = formatProductDisplayTitle(product.name);
 
   const uniqueSizes = sortSizes(
-    new Set(inStockOffers.flatMap((o) => o.sizesAvailable)),
+    new Set(product.offers.filter((offer) => offer.inStock).flatMap((offer) => offer.sizesAvailable)),
   );
 
   const hasValidPix =
@@ -87,7 +97,7 @@ export function ProductCard({ product, onSelect }: ProductCardProps) {
 
       {/* Minimal editorial product copy — zero repeated description */}
       <div className="flex flex-col flex-1 px-0.5">
-        <p className="text-[12px] text-[#5C5B57] truncate mb-0.5">
+        <p className="text-[12px] text-[#5C5B57] flex flex-wrap items-center mb-0.5">
           <span className="font-medium text-[#141413]/80">{displayBrand}</span>
           <span className="mx-1.5 text-[#E4E2DA]" aria-hidden="true">
             ·
@@ -125,14 +135,21 @@ export function ProductCard({ product, onSelect }: ProductCardProps) {
         {/* Available sizes */}
         {uniqueSizes.length > 0 && (
           <div className="mt-2.5 flex flex-wrap gap-1">
-            {uniqueSizes.slice(0, 5).map((sz) => (
+            {uniqueSizes.slice(0, 5).map((sz) => {
+              const isSelected = normalizedSelectedSizes.includes(sz.toUpperCase());
+              return (
               <span
                 key={sz}
-                className="px-1.5 py-0.5 bg-[#EFECE6] text-[#141413] text-[10px] sm:text-[11px] font-medium rounded tabular-nums"
+                className={`px-1.5 py-0.5 text-[10px] sm:text-[11px] font-medium rounded tabular-nums ${
+                  isSelected
+                    ? 'bg-[#B8E600] text-[#1D221C] ring-1 ring-[#1D221C]/20'
+                    : 'bg-[#EFECE6] text-[#141413]'
+                }`}
               >
                 {sz}
               </span>
-            ))}
+              );
+            })}
             {uniqueSizes.length > 5 && (
               <span className="px-1 py-0.5 text-[10px] sm:text-[11px] text-[#5C5B57] tabular-nums">
                 +{uniqueSizes.length - 5}

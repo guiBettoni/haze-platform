@@ -1,5 +1,5 @@
 import type { Timestamp } from 'firebase/firestore';
-import { classifyTaxonomy, mapSubcategoryToLegacyCategory } from './taxonomy';
+import { classifyTaxonomy, mapSubcategoryToLegacyCategory, normalizeBrandName } from './taxonomy';
 import type { Category, PricePoint, Product, StoreOffer, Universe } from '../types';
 import type { CatalogSnapshot } from '../types/domain';
 
@@ -177,7 +177,7 @@ export function adaptCatalogToProducts(snapshot: CatalogSnapshot): Product[] {
     return {
       id: p.id,
       slug: p.slug,
-      brand: brand?.name ?? 'Independente',
+      brand: normalizeBrandName(brand?.name ?? 'Independente'),
       name: p.name,
       category,
       department: taxonomy.department,

@@ -17,38 +17,41 @@ export const VALID_SUBCATEGORIES = new Set<Subcategory>(
   DEPARTMENT_ORDER.flatMap((dept) => DEPARTMENT_SUBCATEGORIES[dept]),
 );
 
-const SIZE_ORDER = [
-  'PP',
-  'P',
-  'M',
-  'G',
-  'GG',
-  'XG',
-  'XGG',
-  '34',
-  '35',
-  '36',
-  '37',
-  '38',
-  '39',
-  '40',
-  '41',
-  '42',
-  '43',
-  '44',
-  '45',
-  '46',
-  '47',
-  '48',
-  '50',
-  'U',
-];
-
 function normalizeText(value: string | undefined): string {
   return (value ?? '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
+}
+
+const CANONICAL_BRANDS = new Map<string, string>([
+  ['element', 'Element'],
+  ['hangloose', 'Hang Loose'],
+  ['lost', 'Lost'],
+  ['mcd', 'MCD'],
+  ['oakley', 'Oakley'],
+  ['quiksilver', 'Quiksilver'],
+  ['ripcurl', 'Rip Curl'],
+  ['rvca', 'RVCA'],
+  ['starter', 'Starter'],
+]);
+
+/** Normaliza a grafia da marca na camada de dados sem alterar sua identidade. */
+export function normalizeBrandName(brand: string): string {
+  const cleaned = brand.trim().replace(/\s+/g, ' ');
+  if (!cleaned) return '';
+
+  const key = normalizeText(cleaned).replace(/[^a-z0-9]/g, '');
+  const knownBrand = CANONICAL_BRANDS.get(key);
+  if (knownBrand) return knownBrand;
+
+  return cleaned
+    .split(' ')
+    .map((word) => {
+      if (/^[A-Z0-9]{2,3}$/.test(word)) return word;
+      return word.charAt(0).toLocaleUpperCase('pt-BR') + word.slice(1).toLocaleLowerCase('pt-BR');
+    })
+    .join(' ');
 }
 
 /**
@@ -66,7 +69,7 @@ export function classifyTaxonomy(
 
   // 1. Surf & Skate — itens técnicos e equipamentos verificados antes de termos genéricos
   if (
-    /\b(wetsuit|long john|short john|neoprene|lycra|rash ?guard|botinha.*mm|boot.*mm|flash bomb)\b/.test(
+    /\b(wetsuit|long ?johns?|short ?johns?|neoprene|lycra|rash ?guard|botinha.*mm|boot.*mm|flash bomb)\b/.test(
       t,
     )
   ) {
@@ -119,9 +122,6 @@ export function classifyTaxonomy(
   }
 
   // 4. Vestuário
-  if (/\b(calca|pants?|jeans|denim|jogger|cargo|chino)\b/.test(t)) {
-    return { department: 'vestuario', subcategory: 'calcas' };
-  }
   if (
     /\b(jaqueta|jacket|corta ?vento|windbreaker|puffer|parka|anorak|bomber|sobretudo|casaco|colete)\b/.test(
       t,
@@ -146,11 +146,14 @@ export function classifyTaxonomy(
     return { department: 'vestuario', subcategory: 'shorts-feminino' };
   }
   if (
-    /\b(boardshorts?|boarshorts?|boardwalk|walkshorts?|walk ?short|walk sarja|lazyshorts?|comfort lazy|jort|bermuda|short|shorts)\b/.test(
+    /\b(boardshorts?|boarshorts?|boardwalk|walk(?:shorts?| sarja)?|lazyshorts?|comfort lazy|jort|bermuda|cargo short|shorts?)\b/.test(
       t,
     )
   ) {
     return { department: 'vestuario', subcategory: 'bermudas' };
+  }
+  if (/\b(calca|pants?|jeans|denim|jogger|cargo|chino)\b/.test(t)) {
+    return { department: 'vestuario', subcategory: 'calcas' };
   }
   if (
     /\b(camisetas?|t-?shirt|tee|regata|tank|polo|camisa|undershirt|box fit|manga longa|oversized|henley|kit branding)\b/.test(
@@ -235,15 +238,27 @@ export function getProductTaxonomy(product: Product): ProductTaxonomy {
 }
 
 export function sortSizes(sizes: Iterable<string>): string[] {
+  const alphaOrder: Record<string, number> = {
+    PP: 0,
+    P: 1,
+    M: 2,
+    G: 3,
+    GG: 4,
+    XG: 5,
+    U: 6,
+  };
+
   return Array.from(sizes).sort((a, b) => {
     const na = a.trim().toUpperCase();
     const nb = b.trim().toUpperCase();
-    const ia = SIZE_ORDER.indexOf(na);
-    const ib = SIZE_ORDER.indexOf(nb);
-    if (ia === -1 && ib === -1) return na.localeCompare(nb, 'pt-BR', { numeric: true });
-    if (ia === -1) return 1;
-    if (ib === -1) return -1;
-    return ia - ib;
+    const aNumeric = /^\d+(?:[.,]\d+)?$/.test(na);
+    const bNumeric = /^\d+(?:[.,]\d+)?$/.test(nb);
+    if (aNumeric && bNumeric) return Number(na.replace(',', '.')) - Number(nb.replace(',', '.'));
+    if (aNumeric) return -1;
+    if (bNumeric) return 1;
+    const alphaDiff = (alphaOrder[na] ?? 7) - (alphaOrder[nb] ?? 7);
+    if (alphaDiff !== 0) return alphaDiff;
+    return na.localeCompare(nb, 'pt-BR', { numeric: true, sensitivity: 'base' });
   });
 }
 
@@ -262,18 +277,7 @@ export function getAvailableSizesForProducts(products: Product[]): string[] {
 }
 
 export function formatBrandDisplay(brand: string): string {
-  const trimmed = brand.trim();
-  const lower = trimmed.toLowerCase();
-  if (lower === 'mcd') return 'MCD';
-  if (lower === 'rvca') return 'RVCA';
-  if (lower === 'lost') return 'Lost';
-  if (lower === 'quiksilver') return 'Quiksilver';
-  if (lower === 'element') return 'Element';
-  if (lower === 'rip curl') return 'Rip Curl';
-  if (lower === 'hang loose') return 'Hang Loose';
-  if (lower === 'oakley') return 'Oakley';
-  if (lower === 'starter') return 'Starter';
-  return trimmed;
+  return normalizeBrandName(brand);
 }
 
 /**

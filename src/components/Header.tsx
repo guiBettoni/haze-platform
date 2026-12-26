@@ -1,5 +1,6 @@
 import { Menu, Search, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import hazeWordmark from '../assets/images/haze-wordmark-drip.png';
 
 interface HeaderProps {
   searchQuery: string;
@@ -34,7 +35,7 @@ export function Header({
 
   return (
     <header className="sticky top-0 z-40 bg-[#F7F6F2]/95 backdrop-blur-sm border-b border-[#E4E2DA]">
-      <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-8">
+      <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-10 h-[68px] flex items-center justify-between gap-6">
         {/* Zone 1: Clean single-element wordmark */}
         <button
           type="button"
@@ -43,15 +44,15 @@ export function Header({
             setSearchOpen(false);
             onResetHome();
           }}
-          className="font-display font-extrabold text-[22px] tracking-[-0.04em] text-[#141413] hover:opacity-75 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
+          className="-rotate-2 inline-flex shrink-0 cursor-pointer items-center justify-center transition-transform hover:rotate-0 focus-visible:outline-offset-4"
         >
-          HAZE
+          <img src={hazeWordmark} alt="HAZE — voltar ao início" className="h-10 w-[92px] object-contain sm:h-12 sm:w-[112px]" />
         </button>
 
         {/* Zone 2: Concise single-line navigation links */}
         <nav
           aria-label="Navegação principal"
-          className="hidden md:flex items-center gap-7 text-[14px] font-medium text-[#5C5B57]"
+          className="hidden md:flex items-center gap-7 font-display text-[16px] font-bold uppercase tracking-wide text-[#1D221C]"
         >
           <button
             type="button"
@@ -86,10 +87,10 @@ export function Header({
             }}
             aria-label="Abrir busca"
             aria-expanded={searchOpen}
-            className={`h-10 px-3.5 rounded-full border text-[13px] font-medium inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`h-10 px-3.5 border-2 text-[13px] font-bold uppercase inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               searchOpen
                 ? 'bg-[#141413] text-[#F7F6F2] border-[#141413]'
-                : 'bg-white text-[#141413] border-[#E4E2DA] hover:border-[#141413]/40'
+                : 'bg-[#F7F6F2] text-[#1D221C] border-[#1D221C] hover:bg-[#B8E600]'
             }`}
           >
             {searchOpen ? <X className="w-4 h-4" /> : <Search className="w-4 h-4" />}
@@ -104,7 +105,7 @@ export function Header({
             }}
             aria-label="Abrir menu"
             aria-expanded={menuOpen}
-            className="md:hidden h-10 w-10 rounded-full border border-[#E4E2DA] bg-white text-[#141413] inline-flex items-center justify-center hover:border-[#141413]/40 transition-colors cursor-pointer shrink-0"
+            className="md:hidden h-10 w-10 border-2 border-[#1D221C] bg-[#F7F6F2] text-[#1D221C] inline-flex items-center justify-center hover:bg-[#B8E600] transition-colors cursor-pointer shrink-0"
           >
             {menuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
           </button>

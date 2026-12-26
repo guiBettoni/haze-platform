@@ -1,5 +1,5 @@
-import { ArrowLeft, ArrowRight, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
-import type { FormEvent, RefObject } from 'react';
+import { ArrowLeft, ArrowRight, Search, SlidersHorizontal, X } from 'lucide-react';
+import { useEffect, useRef, type FormEvent, type RefObject } from 'react';
 import {
   DEPARTMENT_LABELS,
   SUBCATEGORY_LABELS,
@@ -10,17 +10,24 @@ import {
   type Universe,
 } from '../types';
 import { ProductCard } from './ProductCard';
-import { TaxonomyFilterBar, type DepartmentCount } from './TaxonomyFilterBar';
+import {
+  TaxonomyFilterBar,
+  type BrandCount,
+  type DepartmentCount,
+  type SizeCount,
+} from './TaxonomyFilterBar';
 
-export type SortMode = 'relevance' | 'price-asc' | 'price-desc' | 'stores';
+export type SortMode = 'relevance' | 'price-asc' | 'price-desc' | 'discount-desc';
 
 interface CatalogViewProps {
   query: string;
   departments: DepartmentCount[];
   activeDepartment: Department | null;
-  activeSubcategory: Subcategory | null;
-  availableSizes: string[];
-  activeSize: string;
+  activeSubcategories: Subcategory[];
+  brands: BrandCount[];
+  activeBrands: string[];
+  availableSizes: SizeCount[];
+  activeSizes: string[];
   activeUniverse: Universe | null;
   sortMode: SortMode;
   totalCatalogCount: number;
@@ -34,8 +41,11 @@ interface CatalogViewProps {
   catalogTopRef: RefObject<HTMLElement | null>;
   onQueryChange: (value: string) => void;
   onSelectDepartment: (department: Department | null) => void;
-  onSelectSubcategory: (subcategory: Subcategory | null) => void;
-  onSizeChange: (size: string) => void;
+  onToggleSubcategory: (subcategory: Subcategory) => void;
+  onClearSubcategories: () => void;
+  onToggleBrand: (brand: string) => void;
+  onToggleSize: (size: string) => void;
+  onClearSizes: () => void;
   onClearUniverse: () => void;
   onSortChange: (mode: SortMode) => void;
   onClearAll: () => void;
@@ -48,9 +58,11 @@ export function CatalogView({
   query,
   departments,
   activeDepartment,
-  activeSubcategory,
+  activeSubcategories,
+  brands,
+  activeBrands,
   availableSizes,
-  activeSize,
+  activeSizes,
   activeUniverse,
   sortMode,
   totalCatalogCount,
@@ -64,8 +76,11 @@ export function CatalogView({
   catalogTopRef,
   onQueryChange,
   onSelectDepartment,
-  onSelectSubcategory,
-  onSizeChange,
+  onToggleSubcategory,
+  onClearSubcategories,
+  onToggleBrand,
+  onToggleSize,
+  onClearSizes,
   onClearUniverse,
   onSortChange,
   onClearAll,
@@ -73,23 +88,63 @@ export function CatalogView({
   onBackHome,
   onSelectProduct,
 }: CatalogViewProps) {
+  const productGridRef = useRef<HTMLDivElement | null>(null);
+  const previousGridStateRef = useRef({
+    currentPage,
+    query,
+    activeDepartment,
+    activeSubcategories,
+    activeBrands,
+    activeSizes,
+    activeUniverse,
+    sortMode,
+  });
   const hasActiveCriteria =
     query.trim() !== '' ||
     activeDepartment !== null ||
-    activeSubcategory !== null ||
-    activeSize !== '' ||
+    activeSubcategories.length > 0 ||
+    activeBrands.length > 0 ||
+    activeSizes.length > 0 ||
     activeUniverse !== null;
 
   const rangeStart = filteredCount === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const rangeEnd = Math.min(currentPage * pageSize, filteredCount);
+
+  useEffect(() => {
+    const previous = previousGridStateRef.current;
+    const changed =
+      previous.currentPage !== currentPage ||
+      previous.query !== query ||
+      previous.activeDepartment !== activeDepartment ||
+      previous.activeSubcategories !== activeSubcategories ||
+      previous.activeBrands !== activeBrands ||
+      previous.activeSizes !== activeSizes ||
+      previous.activeUniverse !== activeUniverse ||
+      previous.sortMode !== sortMode;
+    if (changed) {
+      productGridRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    previousGridStateRef.current = {
+      currentPage,
+      query,
+      activeDepartment,
+      activeSubcategories,
+      activeBrands,
+      activeSizes,
+      activeUniverse,
+      sortMode,
+    };
+  }, [currentPage, query, activeDepartment, activeSubcategories, activeBrands, activeSizes, activeUniverse, sortMode]);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     catalogTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const headingLabel = activeSubcategory
-    ? SUBCATEGORY_LABELS[activeSubcategory]
+  const headingLabel = activeSubcategories.length === 1
+    ? SUBCATEGORY_LABELS[activeSubcategories[0]]
+    : activeSubcategories.length > 1
+      ? `${activeSubcategories.length} subcategorias`
     : activeDepartment
       ? DEPARTMENT_LABELS[activeDepartment]
       : activeUniverse
@@ -123,9 +178,9 @@ export function CatalogView({
               </span>
               <button
                 type="button"
-                onClick={() => onSelectSubcategory(null)}
+                onClick={onClearSubcategories}
                 className={`hover:underline underline-offset-4 cursor-pointer ${
-                  activeSubcategory ? 'text-[#5C5B57]' : 'text-[#141413] font-medium'
+                  activeSubcategories.length > 0 ? 'text-[#5C5B57]' : 'text-[#141413] font-medium'
                 }`}
               >
                 {DEPARTMENT_LABELS[activeDepartment]}
@@ -133,13 +188,15 @@ export function CatalogView({
             </>
           )}
 
-          {activeSubcategory && (
+          {activeSubcategories.length > 0 && (
             <>
               <span className="text-[#E4E2DA]" aria-hidden="true">
                 /
               </span>
               <span className="text-[#141413] font-medium">
-                {SUBCATEGORY_LABELS[activeSubcategory]}
+                {activeSubcategories.length === 1
+                  ? SUBCATEGORY_LABELS[activeSubcategories[0]]
+                  : `${activeSubcategories.length} subcategorias`}
               </span>
             </>
           )}
@@ -155,13 +212,53 @@ export function CatalogView({
         </div>
 
         {totalCatalogCount > 0 && (
-          <p className="tabular-nums">
-            {filteredCount === 0
-              ? `0 de ${totalCatalogCount} peças`
-              : `${rangeStart}–${rangeEnd} de ${filteredCount} ${filteredCount === 1 ? 'peça' : 'peças'}`}
+          <p className="tabular-nums font-medium text-[#1D221C]">
+            Exibindo {filteredCount} de {totalCatalogCount} peças
           </p>
         )}
       </div>
+
+      {hasActiveCriteria && (
+        <div className="mb-6 flex flex-wrap items-center gap-2 border-b border-[#1D221C]/10 pb-4">
+          {query.trim() && (
+            <button type="button" onClick={() => onQueryChange('')} className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#1D221C]/15 bg-[#F7F6F2] px-3 text-xs text-[#1D221C]">
+              Busca: {query.trim()} <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+          {activeDepartment && (
+            <button type="button" onClick={() => onSelectDepartment(null)} className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#1D221C]/15 bg-[#F7F6F2] px-3 text-xs text-[#1D221C]">
+              {DEPARTMENT_LABELS[activeDepartment]} <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+          {activeSubcategories.map((subcategory) => (
+            <button key={subcategory} type="button" onClick={() => onToggleSubcategory(subcategory)} className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#1D221C]/15 bg-[#F7F6F2] px-3 text-xs text-[#1D221C]">
+              {SUBCATEGORY_LABELS[subcategory]} <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          ))}
+          {activeBrands.map((brand) => (
+            <button key={brand} type="button" onClick={() => onToggleBrand(brand)} className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#1D221C]/15 bg-[#F7F6F2] px-3 text-xs text-[#1D221C]">
+              {brand} <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          ))}
+          {activeSizes.map((size) => (
+            <button key={size} type="button" onClick={() => onToggleSize(size)} className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#1D221C]/15 bg-[#F7F6F2] px-3 text-xs text-[#1D221C]">
+              Tam. {size} <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          ))}
+          {activeUniverse && (
+            <button type="button" onClick={onClearUniverse} className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#1D221C]/15 bg-[#F7F6F2] px-3 text-xs text-[#1D221C]">
+              {UNIVERSE_LABELS[activeUniverse]} <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClearAll}
+            className="ml-1 text-xs font-semibold text-[#1D221C] underline underline-offset-4 cursor-pointer"
+          >
+            Limpar tudo
+          </button>
+        </div>
+      )}
 
       {/* Heading + Sort bar */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#E4E2DA] mb-6">
@@ -170,24 +267,13 @@ export function CatalogView({
             {headingLabel}
           </h1>
           <p className="text-[14px] text-[#5C5B57] mt-1">
-            {activeSize
-              ? `Mostrando peças com estoque real no tamanho ${activeSize}.`
+            {activeSizes.length > 0
+              ? `Mostrando peças com estoque real nos tamanhos ${activeSizes.join(', ')}.`
               : 'Peças reais consolidadas por marca, preço e disponibilidade nas lojas.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          {hasActiveCriteria && (
-            <button
-              type="button"
-              onClick={onClearAll}
-              className="h-10 px-3.5 rounded-full bg-white border border-[#E4E2DA] text-[13px] font-medium text-[#141413] inline-flex items-center gap-1.5 hover:border-[#141413]/40 transition-colors cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-[#5C5B57]" aria-hidden="true" />
-              Limpar filtros
-            </button>
-          )}
-
           {totalCatalogCount > 0 && (
             <div className="inline-flex items-center gap-2 rounded-full border border-[#E4E2DA] bg-white px-3.5 h-10">
               <SlidersHorizontal className="w-3.5 h-3.5 text-[#5C5B57]" aria-hidden="true" />
@@ -201,9 +287,9 @@ export function CatalogView({
                 className="bg-transparent text-[13px] font-medium text-[#141413] focus:outline-none cursor-pointer"
               >
                 <option value="relevance">Relevância</option>
-                <option value="stores">Mais lojas</option>
                 <option value="price-asc">Menor preço</option>
                 <option value="price-desc">Maior preço</option>
+                <option value="discount-desc">Maior desconto</option>
               </select>
             </div>
           )}
@@ -227,7 +313,7 @@ export function CatalogView({
               type="search"
               value={query}
               onChange={(e) => onQueryChange(e.target.value)}
-              placeholder="Buscar marca, boardshort, jaqueta, camiseta..."
+              placeholder="Buscar marca, bermuda, tênis..."
               className="w-full h-11 pl-10 pr-9 bg-[#F7F6F2] text-[#141413] placeholder:text-[#5C5B57]/75 text-sm rounded-xl border border-[#E4E2DA] focus:outline-none focus:bg-white focus:border-[#141413] transition-colors"
             />
             {query && (
@@ -267,12 +353,17 @@ export function CatalogView({
           departments={departments}
           totalCount={totalCatalogCount}
           activeDepartment={activeDepartment}
-          activeSubcategory={activeSubcategory}
+          activeSubcategories={activeSubcategories}
+          brands={brands}
+          activeBrands={activeBrands}
           availableSizes={availableSizes}
-          activeSize={activeSize}
+          activeSizes={activeSizes}
           onSelectDepartment={onSelectDepartment}
-          onSelectSubcategory={onSelectSubcategory}
-          onSelectSize={onSizeChange}
+          onToggleSubcategory={onToggleSubcategory}
+          onClearSubcategories={onClearSubcategories}
+          onToggleBrand={onToggleBrand}
+          onToggleSize={onToggleSize}
+          onClearSizes={onClearSizes}
         />
       </div>
 
@@ -307,7 +398,7 @@ export function CatalogView({
       ) : filteredCount === 0 ? (
         <div className="bg-white border border-[#E4E2DA] rounded-2xl p-10 sm:p-14 text-center">
           <p className="font-display font-bold text-2xl text-[#141413] mb-2">
-            Nenhuma peça encontrada{activeSize ? ` no tamanho ${activeSize}` : ''}
+            Nenhuma peça encontrada{activeSizes.length > 0 ? ` nos tamanhos ${activeSizes.join(', ')}` : ''}
           </p>
           <p className="text-sm text-[#5C5B57] max-w-md mx-auto mb-6">
             Experimente ajustar a busca, trocar a categoria ou limpar os filtros ativos.
@@ -322,9 +413,14 @@ export function CatalogView({
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-8 sm:gap-x-6 sm:gap-y-10">
+          <div ref={productGridRef} className="grid scroll-mt-24 grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-8 sm:gap-x-6 sm:gap-y-10">
             {pageProducts.map((product) => (
-              <ProductCard key={product.id} product={product} onSelect={onSelectProduct} />
+              <ProductCard
+                key={product.id}
+                product={product}
+                selectedSizes={activeSizes}
+                onSelect={onSelectProduct}
+              />
             ))}
           </div>
 

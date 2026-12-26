@@ -190,7 +190,7 @@ export const SUBCATEGORY_LABELS: Record<Subcategory, string> = {
   'mochilas-bolsas': 'Mochilas e Bolsas',
   'carteiras-meias': 'Carteiras e Meias',
   'oculos-relogios': 'Óculos e Relógios',
-  'neoprene-wetsuits': 'Neoprene e Wetsuits',
+  'neoprene-wetsuits': 'Wetsuits',
   equipamentos: 'Equipamentos',
 };
 

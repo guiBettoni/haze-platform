@@ -1,5 +1,6 @@
+
 import { ArrowLeft, ArrowRight } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CatalogView, type SortMode } from './components/CatalogView';
 import { CompareDrawer } from './components/CompareDrawer';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -8,18 +9,18 @@ import { Header } from './components/Header';
 import { HeroSearch } from './components/HeroSearch';
 import { ManifestoSection } from './components/ManifestoSection';
 import { ProductCard } from './components/ProductCard';
-import type { DepartmentCount } from './components/TaxonomyFilterBar';
+import type { BrandCount, DepartmentCount, SizeCount } from './components/TaxonomyFilterBar';
 import { UniverseSection } from './components/UniverseSection';
 import { AuthProvider } from './context/AuthContext';
-import { adaptCatalogToProducts, getMinPrice } from './lib/catalogAdapter';
+import { adaptCatalogToProducts } from './lib/catalogAdapter';
 import {
-  getAvailableSizesForProducts,
   getProductTaxonomy,
+  sortSizes,
 } from './lib/taxonomy';
-import { AdminPage } from './pages/AdminPage';
 import {
-  fetchCatalog,
+  fetchExternalCatalog,
   fetchCatalogSnapshot,
+  mergeCatalogSources,
   searchCatalogProducts,
 } from './services/catalogService';
 import {
@@ -31,6 +32,12 @@ import {
   type Universe,
 } from './types';
 import type { CatalogSnapshot } from './types/domain';
+
+const AdminPage = lazy(() =>
+  import('./pages/AdminPage').then((module) => ({
+    default: module.AdminPage,
+  })),
+);
 
 type AppView = 'home' | 'catalog';
 
@@ -50,13 +57,19 @@ const EMPTY_CATALOG: CatalogSnapshot = {
   matchEvidences: [],
 };
 
-function productHasSizeInStock(product: Product, targetSize: string): boolean {
-  const normalizedTarget = targetSize.trim().toLowerCase();
+function productHasAnySizeInStock(product: Product, targetSizes: string[]): boolean {
+  const normalizedTargets = new Set(targetSizes.map((size) => size.trim().toUpperCase()));
   return product.offers.some(
     (offer) =>
       offer.inStock &&
-      offer.sizesAvailable.some((sz) => sz.trim().toLowerCase() === normalizedTarget),
+      offer.sizesAvailable.some((size) => normalizedTargets.has(size.trim().toUpperCase())),
   );
+}
+
+function toggleSelection<T extends string>(current: T[], value: T): T[] {
+  return current.includes(value)
+    ? current.filter((item) => item !== value)
+    : [...current, value];
 }
 
 function uniqueInStockStoreCount(product: Product): number {
@@ -65,6 +78,41 @@ function uniqueInStockStoreCount(product: Product): number {
       .filter((o) => o.inStock && o.price > 0)
       .map((o) => o.storeName.trim().toLowerCase()),
   ).size;
+}
+
+function getOffersForSelectedSizes(product: Product, selectedSizes: string[]) {
+  if (selectedSizes.length === 0) return product.offers;
+  const selected = new Set(selectedSizes.map((size) => size.trim().toUpperCase()));
+  return product.offers.filter(
+    (offer) =>
+      offer.inStock &&
+      offer.sizesAvailable.some((size) => selected.has(size.trim().toUpperCase())),
+  );
+}
+
+function getScopedMinPrice(product: Product, selectedSizes: string[]): number | null {
+  const scopedOffers = getOffersForSelectedSizes(product, selectedSizes);
+  const inStockOffers = scopedOffers.filter((offer) => offer.inStock);
+  const pricePool = inStockOffers.length > 0 ? inStockOffers : scopedOffers;
+  if (pricePool.length === 0) return null;
+  return Math.min(...pricePool.map((offer) => offer.price));
+}
+
+function getScopedDiscount(product: Product, selectedSizes: string[]): number {
+  const scopedOffers = getOffersForSelectedSizes(product, selectedSizes);
+  const inStockOffers = scopedOffers.filter((offer) => offer.inStock);
+  const pricePool = inStockOffers.length > 0 ? inStockOffers : scopedOffers;
+  if (pricePool.length === 0) return 0;
+  const lowestPrice = Math.min(...pricePool.map((offer) => offer.price));
+  const highestOriginal = Math.max(
+    0,
+    ...pricePool.map((offer) =>
+      offer.originalPrice && offer.originalPrice > offer.price ? offer.originalPrice : 0,
+    ),
+  );
+  return highestOriginal > lowestPrice
+    ? Math.round(((highestOriginal - lowestPrice) / highestOriginal) * 100)
+    : 0;
 }
 
 /**
@@ -135,7 +183,7 @@ function buildDepartmentTree(products: Product[]): DepartmentCount[] {
   const tree: DepartmentCount[] = [];
   for (const dept of DEPARTMENT_ORDER) {
     const total = deptCounts.get(dept) ?? 0;
-    if (total === 0) continue; // Regra anti-categoria vazia
+    if (total === 0) continue;
     const subcategories = DEPARTMENT_SUBCATEGORIES[dept]
       .map((sub) => ({ key: sub, count: subCounts.get(sub) ?? 0 }))
       .filter((entry) => entry.count > 0);
@@ -154,8 +202,9 @@ function HazeApp() {
   const [view, setView] = useState<AppView>('home');
   const [query, setQuery] = useState('');
   const [activeDepartment, setActiveDepartment] = useState<Department | null>(null);
-  const [activeSubcategory, setActiveSubcategory] = useState<Subcategory | null>(null);
-  const [activeSize, setActiveSize] = useState('');
+  const [activeSubcategories, setActiveSubcategories] = useState<Subcategory[]>([]);
+  const [activeBrands, setActiveBrands] = useState<string[]>([]);
+  const [activeSizes, setActiveSizes] = useState<string[]>([]);
   const [activeUniverse, setActiveUniverse] = useState<Universe | null>(null);
   const [sortMode, setSortMode] = useState<SortMode>('relevance');
   const [currentPage, setCurrentPage] = useState(1);
@@ -165,7 +214,6 @@ function HazeApp() {
   const catalogSearchInputRef = useRef<HTMLInputElement | null>(null);
   const shouldFocusCatalogSearchRef = useRef(false);
 
-  // Hidden Admin access — strictly via Ctrl+Shift+A (or Cmd+Shift+A) or #admin hash
   const [adminOpen, setAdminOpen] = useState(
     () => typeof window !== 'undefined' && window.location.hash === '#admin',
   );
@@ -174,8 +222,8 @@ function HazeApp() {
     setLoading(true);
     setLoadError(null);
     try {
-      const externalProducts = await fetchCatalog();
-      setProducts(externalProducts);
+      const externalProducts = await fetchExternalCatalog();
+      setProducts(mergeCatalogSources(externalProducts));
       setLoading(false);
 
       try {
@@ -183,8 +231,7 @@ function HazeApp() {
         setCatalog(snapshot);
         const firestoreProducts = adaptCatalogToProducts(snapshot);
         if (firestoreProducts.length > 0) {
-          const merged = await fetchCatalog({ firestoreProducts });
-          setProducts(merged);
+          setProducts(mergeCatalogSources(externalProducts, firestoreProducts));
         }
       } catch (firestoreErr) {
         console.warn(
@@ -239,16 +286,12 @@ function HazeApp() {
     }
   }, [view]);
 
-  // Guaranteed automatic reset to page 1 whenever any criteria changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [query, activeDepartment, activeSubcategory, activeSize, activeUniverse, sortMode]);
+  }, [query, activeDepartment, activeSubcategories, activeBrands, activeSizes, activeUniverse, sortMode]);
 
-  // Build real 2-level department/subcategory counts (never includes empty categories)
   const departments = useMemo(() => buildDepartmentTree(products), [products]);
 
-  // Products scoped by search + universe + department + subcategory (BEFORE size filter)
-  // Used to calculate which sizes actually exist inside the current selection
   const categoryScopedProducts = useMemo(() => {
     const queryMatched = query.trim()
       ? searchCatalogProducts(products, query)
@@ -256,31 +299,57 @@ function HazeApp() {
 
     return queryMatched.filter((p) => {
       if (activeUniverse && p.universe !== activeUniverse) return false;
-      if (activeDepartment || activeSubcategory) {
+      if (activeDepartment || activeSubcategories.length > 0) {
         const taxonomy = getProductTaxonomy(p);
         if (activeDepartment && taxonomy.department !== activeDepartment) return false;
-        if (activeSubcategory && taxonomy.subcategory !== activeSubcategory) return false;
+        if (activeSubcategories.length > 0 && !activeSubcategories.includes(taxonomy.subcategory)) {
+          return false;
+        }
       }
       return true;
     });
-  }, [products, query, activeDepartment, activeSubcategory, activeUniverse]);
+  }, [products, query, activeDepartment, activeSubcategories, activeUniverse]);
 
-  // Dynamic orthogonal sizes available strictly within the selected department/subcategory
-  const availableSizes = useMemo(
-    () => getAvailableSizesForProducts(categoryScopedProducts),
-    [categoryScopedProducts],
+  const brandScopedProducts = useMemo(
+    () => activeBrands.length > 0
+      ? categoryScopedProducts.filter((product) => activeBrands.includes(product.brand))
+      : categoryScopedProducts,
+    [categoryScopedProducts, activeBrands],
   );
 
-  // If the selected size no longer exists in the newly chosen department/subcategory, clear it
-  useEffect(() => {
-    if (
-      activeSize &&
-      availableSizes.length > 0 &&
-      !availableSizes.some((sz) => sz.toUpperCase() === activeSize.toUpperCase())
-    ) {
-      setActiveSize('');
+  const availableSizes = useMemo<SizeCount[]>(() => {
+    const productIdsBySize = new Map<string, Set<string>>();
+    for (const product of brandScopedProducts) {
+      for (const offer of product.offers) {
+        if (!offer.inStock) continue;
+        for (const rawSize of offer.sizesAvailable) {
+          const size = rawSize.trim().toUpperCase();
+          if (!size) continue;
+          const productIds = productIdsBySize.get(size) ?? new Set<string>();
+          productIds.add(product.id);
+          productIdsBySize.set(size, productIds);
+        }
+      }
     }
-  }, [activeSize, availableSizes]);
+    return sortSizes(productIdsBySize.keys()).map((size) => ({
+      size,
+      count: productIdsBySize.get(size)?.size ?? 0,
+    }));
+  }, [brandScopedProducts]);
+
+  const brands = useMemo<BrandCount[]>(() => {
+    const scopedProducts = activeSizes.length > 0
+      ? categoryScopedProducts.filter((product) => productHasAnySizeInStock(product, activeSizes))
+      : categoryScopedProducts;
+    const productIdsByBrand = new Map<string, Set<string>>();
+    for (const product of scopedProducts) {
+      const productIds = productIdsByBrand.get(product.brand) ?? new Set<string>();
+      productIds.add(product.id);
+      productIdsByBrand.set(product.brand, productIds);
+    }
+    return Array.from(productIdsByBrand, ([key, productIds]) => ({ key, count: productIds.size }))
+      .sort((a, b) => a.key.localeCompare(b.key, 'pt-BR'));
+  }, [categoryScopedProducts, activeSizes]);
 
   const featuredProducts = useMemo(
     () => pickHomeHighlights(products, HOME_HIGHLIGHTS_COUNT),
@@ -288,25 +357,27 @@ function HazeApp() {
   );
 
   const filteredProducts = useMemo(() => {
-    const matched = activeSize
-      ? categoryScopedProducts.filter((p) => productHasSizeInStock(p, activeSize))
-      : categoryScopedProducts;
+    const matched = activeSizes.length > 0
+      ? brandScopedProducts.filter((product) => productHasAnySizeInStock(product, activeSizes))
+      : brandScopedProducts;
 
     if (sortMode === 'price-asc') {
       return [...matched].sort(
-        (a, b) => (getMinPrice(a) ?? Infinity) - (getMinPrice(b) ?? Infinity),
+        (a, b) => (getScopedMinPrice(a, activeSizes) ?? Infinity) - (getScopedMinPrice(b, activeSizes) ?? Infinity),
       );
     }
     if (sortMode === 'price-desc') {
-      return [...matched].sort((a, b) => (getMinPrice(b) ?? -1) - (getMinPrice(a) ?? -1));
-    }
-    if (sortMode === 'stores') {
       return [...matched].sort(
-        (a, b) => uniqueInStockStoreCount(b) - uniqueInStockStoreCount(a),
+        (a, b) => (getScopedMinPrice(b, activeSizes) ?? -1) - (getScopedMinPrice(a, activeSizes) ?? -1),
+      );
+    }
+    if (sortMode === 'discount-desc') {
+      return [...matched].sort(
+        (a, b) => getScopedDiscount(b, activeSizes) - getScopedDiscount(a, activeSizes),
       );
     }
     return matched;
-  }, [categoryScopedProducts, activeSize, sortMode]);
+  }, [brandScopedProducts, activeSizes, sortMode]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PRODUCTS_PER_PAGE));
   const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
@@ -365,43 +436,40 @@ function HazeApp() {
 
   const handleSelectDepartment = (department: Department | null, navigate = true) => {
     setActiveDepartment(department);
-    setActiveSubcategory(null);
-    setActiveUniverse(null);
     setCurrentPage(1);
     if (navigate && view === 'home' && department !== null) {
-      // Reveal subcategories directly on Home first? Let user explore right in catalog
       openCatalogView();
     }
   };
 
-  const handleSelectSubcategory = (subcategory: Subcategory | null) => {
-    setActiveSubcategory(subcategory);
-    setActiveUniverse(null);
+  const handleToggleSubcategory = (subcategory: Subcategory) => {
+    setActiveSubcategories((current) => toggleSelection(current, subcategory));
     setCurrentPage(1);
-    if (view === 'home' && subcategory !== null) {
+    if (view === 'home') {
       openCatalogView();
     }
+  };
+
+  const handleToggleBrand = (brand: string) => {
+    setActiveBrands((current) => toggleSelection(current, brand));
+    setCurrentPage(1);
+    if (view === 'home') openCatalogView();
+  };
+
+  const handleToggleSize = (size: string) => {
+    setActiveSizes((current) => toggleSelection(current, size));
+    setCurrentPage(1);
+    if (view === 'home') openCatalogView();
   };
 
   const handleNavigateFromProduct = (
     department: Department,
     subcategory?: Subcategory | null,
   ) => {
-    setQuery('');
-    setActiveUniverse(null);
-    setActiveSize('');
     setActiveDepartment(department);
-    setActiveSubcategory(subcategory ?? null);
+    setActiveSubcategories(subcategory ? [subcategory] : []);
     setCurrentPage(1);
     openCatalogView();
-  };
-
-  const handleSizeChange = (size: string) => {
-    setActiveSize(size);
-    setCurrentPage(1);
-    if (size && view === 'home') {
-      openCatalogView();
-    }
   };
 
   const handleSortChange = (mode: SortMode) => {
@@ -412,18 +480,14 @@ function HazeApp() {
   const handlePageChange = (nextPage: number) => {
     const clamped = Math.min(Math.max(1, nextPage), totalPages);
     setCurrentPage(clamped);
-    if (catalogTopRef.current) {
-      catalogTopRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } else {
-      scrollToTopSmooth();
-    }
   };
 
   const handleClearAll = () => {
     setQuery('');
     setActiveDepartment(null);
-    setActiveSubcategory(null);
-    setActiveSize('');
+    setActiveSubcategories([]);
+    setActiveBrands([]);
+    setActiveSizes([]);
     setActiveUniverse(null);
     setSortMode('relevance');
     setCurrentPage(1);
@@ -455,7 +519,9 @@ function HazeApp() {
           </span>
         </div>
         <main className="flex-1">
-          <AdminPage catalog={catalog} onRefresh={loadCatalog} />
+          <Suspense fallback={<div className="p-6">Carregando painel...</div>}>
+            <AdminPage catalog={catalog} onRefresh={loadCatalog} />
+          </Suspense>
         </main>
       </div>
     );
@@ -495,9 +561,11 @@ function HazeApp() {
             query={query}
             departments={departments}
             activeDepartment={activeDepartment}
-            activeSubcategory={activeSubcategory}
+            activeSubcategories={activeSubcategories}
+            brands={brands}
+            activeBrands={activeBrands}
             availableSizes={availableSizes}
-            activeSize={activeSize}
+            activeSizes={activeSizes}
             activeUniverse={activeUniverse}
             sortMode={sortMode}
             totalCatalogCount={products.length}
@@ -511,8 +579,11 @@ function HazeApp() {
             catalogTopRef={catalogTopRef}
             onQueryChange={(val) => handleQueryChange(val, false)}
             onSelectDepartment={(dept) => handleSelectDepartment(dept, false)}
-            onSelectSubcategory={handleSelectSubcategory}
-            onSizeChange={handleSizeChange}
+            onToggleSubcategory={handleToggleSubcategory}
+            onClearSubcategories={() => setActiveSubcategories([])}
+            onToggleBrand={handleToggleBrand}
+            onToggleSize={handleToggleSize}
+            onClearSizes={() => setActiveSizes([])}
             onClearUniverse={() => {
               setActiveUniverse(null);
               setCurrentPage(1);
@@ -529,22 +600,26 @@ function HazeApp() {
               query={query}
               departments={departments}
               activeDepartment={activeDepartment}
-              activeSubcategory={activeSubcategory}
+              activeSubcategories={activeSubcategories}
+              brands={brands}
+              activeBrands={activeBrands}
               availableSizes={availableSizes}
-              activeSize={activeSize}
+              activeSizes={activeSizes}
               totalCount={products.length}
               filteredCount={filteredProducts.length}
               onQueryChange={(val) => handleQueryChange(val, true, true)}
               onSelectDepartment={(dept) => handleSelectDepartment(dept, true)}
-              onSelectSubcategory={handleSelectSubcategory}
-              onSizeChange={handleSizeChange}
+              onToggleSubcategory={handleToggleSubcategory}
+              onClearSubcategories={() => setActiveSubcategories([])}
+              onToggleBrand={handleToggleBrand}
+              onToggleSize={handleToggleSize}
+              onClearSizes={() => setActiveSizes([])}
               onSubmitSearch={() => {
                 setCurrentPage(1);
                 openCatalogView();
               }}
             />
 
-            {/* Home Editorial Curation — 6 real featured items max */}
             <section
               id="garimpos"
               className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-16"
@@ -601,6 +676,7 @@ function HazeApp() {
                       <ProductCard
                         key={product.id}
                         product={product}
+                        selectedSizes={activeSizes}
                         onSelect={(item) => setSelectedProduct(item)}
                       />
                     ))}
@@ -647,6 +723,7 @@ function HazeApp() {
 
       <CompareDrawer
         product={selectedProduct}
+        selectedSizes={activeSizes}
         onClose={() => setSelectedProduct(null)}
         onNavigateCategory={handleNavigateFromProduct}
       />

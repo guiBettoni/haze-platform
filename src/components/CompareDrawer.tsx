@@ -1,6 +1,6 @@
-import { ArrowUpRight, Bell, Check, ChevronRight, Trash2, X } from 'lucide-react';
+import { Bell, Check, ChevronRight, Trash2, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import { formatBRLValue, getMinPrice } from '../lib/catalogAdapter';
+import { formatBRLValue } from '../lib/catalogAdapter';
 import {
   formatBrandDisplay,
   formatProductDisplayTitle,
@@ -19,6 +19,7 @@ import { PriceHistoryChart } from './PriceHistoryChart';
 
 interface CompareDrawerProps {
   product: Product | null;
+  selectedSizes?: string[];
   onClose: () => void;
   onNavigateCategory?: (department: Department, subcategory?: Subcategory | null) => void;
 }
@@ -46,6 +47,7 @@ function saveAlerts(alerts: Record<string, number>) {
 
 export function CompareDrawer({
   product,
+  selectedSizes = [],
   onClose,
   onNavigateCategory,
 }: CompareDrawerProps) {
@@ -83,7 +85,17 @@ export function CompareDrawer({
   const showDescription = isMeaningfulDescription(product.name, product.description);
 
   const sortedOffers = [...product.offers].sort((a, b) => a.price - b.price);
-  const minPrice = getMinPrice(product);
+  const normalizedSelectedSizes = selectedSizes.map((size) => size.trim().toUpperCase());
+  const priceOffers = normalizedSelectedSizes.length > 0
+    ? sortedOffers.filter(
+        (offer) =>
+          offer.inStock &&
+          offer.sizesAvailable.some((size) => normalizedSelectedSizes.includes(size.trim().toUpperCase())),
+      )
+    : sortedOffers;
+  const availablePriceOffers = priceOffers.filter((offer) => offer.inStock);
+  const pricePool = availablePriceOffers.length > 0 ? availablePriceOffers : priceOffers;
+  const minPrice = pricePool.length > 0 ? Math.min(...pricePool.map((offer) => offer.price)) : null;
   const allSizes = sortSizes(
     new Set(sortedOffers.filter((o) => o.inStock).flatMap((o) => o.sizesAvailable)),
   );
@@ -247,6 +259,11 @@ export function CompareDrawer({
             ) : (
               <div className="space-y-3">
                 {sortedOffers.map((offer) => {
+                  const matchingSelectedSizes = offer.inStock
+                    ? normalizedSelectedSizes.filter((size) =>
+                        offer.sizesAvailable.some((available) => available.trim().toUpperCase() === size),
+                      )
+                    : [];
                   const hasValidPix =
                     typeof offer.pixPrice === 'number' &&
                     offer.pixPrice > 0 &&
@@ -272,6 +289,19 @@ export function CompareDrawer({
                           ) : (
                             <span className="text-[11px] font-medium text-[#5C5B57] bg-[#EFECE6] px-2 py-0.5 rounded-full">
                               Indisponível
+                            </span>
+                          )}
+                          {normalizedSelectedSizes.length > 0 && (
+                            <span
+                              className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${
+                                matchingSelectedSizes.length > 0
+                                  ? 'text-[#1D221C] bg-[#B8E600]/45'
+                                  : 'text-[#5C5B57] bg-[#F7F6F2]'
+                              }`}
+                            >
+                              {matchingSelectedSizes.length > 0
+                                ? `${matchingSelectedSizes.join(', ')} em estoque`
+                                : 'Tamanhos escolhidos sem estoque'}
                             </span>
                           )}
                         </div>
@@ -323,8 +353,7 @@ export function CompareDrawer({
                                 : 'bg-[#EFECE6] text-[#141413] hover:bg-[#E4E2DA]'
                             }`}
                           >
-                            Ver na loja
-                            <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                            Ir para a loja ↗
                           </a>
                         ) : (
                           <span className="h-10 px-3 rounded-xl bg-[#EFECE6] inline-flex items-center text-xs text-[#5C5B57]">
