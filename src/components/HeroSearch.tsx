@@ -1,56 +1,28 @@
 import { Search, X } from 'lucide-react';
 import type { FormEvent } from 'react';
-import { SIZE_GROUP_LABELS, SIZE_GROUP_ORDER, type Department, type SizeGroup, type SizeSelection, type Subcategory } from '../types';
+import { DEPARTMENT_LABELS, type Department } from '../types';
 import hazePsychedelicArt from '../assets/images/haze_psychedelic_art_1798302445397.jpg';
-import {
-  TaxonomyFilterBar,
-  type BrandCount,
-  type DepartmentCount,
-  type SizeCount,
-} from './TaxonomyFilterBar';
+import type { DepartmentCount } from './TaxonomyFilterBar';
 
 interface HeroSearchProps {
   query: string;
   departments: DepartmentCount[];
-  activeDepartment: Department | null;
-  activeSubcategories: Subcategory[];
-  brands: BrandCount[];
-  activeBrands: string[];
-  availableSizes: Record<SizeGroup, SizeCount[]>;
-  activeSizes: SizeSelection;
   totalCount: number;
   filteredCount: number;
   onQueryChange: (value: string) => void;
   onSelectDepartment: (department: Department | null) => void;
-  onToggleSubcategory: (subcategory: Subcategory) => void;
-  onClearSubcategories: () => void;
-  onToggleBrand: (brand: string) => void;
-  onToggleSize: (group: SizeGroup, size: string) => void;
-  onClearSizes: (group?: SizeGroup) => void;
   onSubmitSearch: () => void;
 }
 
 export function HeroSearch({
   query,
   departments,
-  activeDepartment,
-  activeSubcategories,
-  brands,
-  activeBrands,
-  availableSizes,
-  activeSizes,
   totalCount,
   filteredCount,
   onQueryChange,
   onSelectDepartment,
-  onToggleSubcategory,
-  onClearSubcategories,
-  onToggleBrand,
-  onToggleSize,
-  onClearSizes,
   onSubmitSearch,
 }: HeroSearchProps) {
-  const selectedSizeSummary = SIZE_GROUP_ORDER.flatMap((group) => activeSizes[group].map((size) => `${SIZE_GROUP_LABELS[group]} ${size}`)).join(', ');
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     onSubmitSearch();
@@ -152,30 +124,19 @@ export function HeroSearch({
             Catálogo brasileiro <span className="text-[#E94E9B]">●</span> preço + grade
           </p>
         </div>
-        <div className="border-2 border-[#1D221C] bg-white p-3 shadow-[4px_4px_0_#B8E600] sm:p-5">
-          <TaxonomyFilterBar
-            departments={departments}
-            totalCount={totalCount}
-            activeDepartment={activeDepartment}
-            activeSubcategories={activeSubcategories}
-            brands={brands}
-            activeBrands={activeBrands}
-            availableSizes={availableSizes}
-            activeSizes={activeSizes}
-            onSelectDepartment={onSelectDepartment}
-            onToggleSubcategory={onToggleSubcategory}
-            onClearSubcategories={onClearSubcategories}
-            onToggleBrand={onToggleBrand}
-            onToggleSize={onToggleSize}
-            onClearSizes={onClearSizes}
-          />
+        <div className="no-scrollbar flex gap-2 overflow-x-auto py-1" aria-label="Atalhos de departamento">
+          {departments.map(({ key, count }) => (
+            <button key={key} type="button" onClick={() => onSelectDepartment(key)}
+              className="min-h-12 shrink-0 border-2 border-[#1D221C] bg-white px-4 text-xs font-bold uppercase tracking-wide text-[#1D221C] shadow-[3px_3px_0_#B8E600] transition-transform hover:-translate-y-0.5">
+              {DEPARTMENT_LABELS[key]} <span className="ml-1 font-mono text-[10px]">{count}</span>
+            </button>
+          ))}
         </div>
 
         {totalCount > 0 && (
           <p className="mt-4 text-[13px] text-[#5C5B57] tabular-nums">
             {filteredCount} {filteredCount === 1 ? 'peça disponível' : 'peças disponíveis'} no
             catálogo
-            {selectedSizeSummary ? ` nos tamanhos ${selectedSizeSummary}` : ''}
           </p>
         )}
       </div>

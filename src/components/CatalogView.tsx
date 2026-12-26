@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Search, X } from 'lucide-react';
 import { useEffect, useRef, type FormEvent, type RefObject } from 'react';
 import {
   DEPARTMENT_LABELS,
@@ -15,23 +15,14 @@ import {
 } from '../types';
 import { ProductCard } from './ProductCard';
 import { getSelectedSizesForProduct } from '../lib/taxonomy';
-import {
-  TaxonomyFilterBar,
-  type BrandCount,
-  type DepartmentCount,
-  type SizeCount,
-} from './TaxonomyFilterBar';
 
 export type SortMode = 'relevance' | 'price-asc' | 'price-desc' | 'discount-desc';
 
 interface CatalogViewProps {
   query: string;
-  departments: DepartmentCount[];
   activeDepartment: Department | null;
   activeSubcategories: Subcategory[];
-  brands: BrandCount[];
   activeBrands: string[];
-  availableSizes: Record<SizeGroup, SizeCount[]>;
   activeSizes: SizeSelection;
   activeUniverse: Universe | null;
   sortMode: SortMode;
@@ -45,14 +36,6 @@ interface CatalogViewProps {
   searchInputRef: RefObject<HTMLInputElement | null>;
   catalogTopRef: RefObject<HTMLElement | null>;
   onQueryChange: (value: string) => void;
-  onSelectDepartment: (department: Department | null) => void;
-  onToggleSubcategory: (subcategory: Subcategory) => void;
-  onClearSubcategories: () => void;
-  onToggleBrand: (brand: string) => void;
-  onToggleSize: (group: SizeGroup, size: string) => void;
-  onClearSizes: (group?: SizeGroup) => void;
-  onClearUniverse: () => void;
-  onSortChange: (mode: SortMode) => void;
   onClearAll: () => void;
   onPageChange: (page: number) => void;
   onBackHome: () => void;
@@ -61,12 +44,9 @@ interface CatalogViewProps {
 
 export function CatalogView({
   query,
-  departments,
   activeDepartment,
   activeSubcategories,
-  brands,
   activeBrands,
-  availableSizes,
   activeSizes,
   activeUniverse,
   sortMode,
@@ -80,14 +60,6 @@ export function CatalogView({
   searchInputRef,
   catalogTopRef,
   onQueryChange,
-  onSelectDepartment,
-  onToggleSubcategory,
-  onClearSubcategories,
-  onToggleBrand,
-  onToggleSize,
-  onClearSizes,
-  onClearUniverse,
-  onSortChange,
   onClearAll,
   onPageChange,
   onBackHome,
@@ -106,14 +78,6 @@ export function CatalogView({
     activeUniverse,
     sortMode,
   });
-  const hasActiveCriteria =
-    query.trim() !== '' ||
-    activeDepartment !== null ||
-    activeSubcategories.length > 0 ||
-    activeBrands.length > 0 ||
-    selectedSizeEntries.length > 0 ||
-    activeUniverse !== null;
-
   const rangeStart = filteredCount === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const rangeEnd = Math.min(currentPage * pageSize, filteredCount);
 
@@ -183,15 +147,9 @@ export function CatalogView({
               <span className="text-[#E4E2DA]" aria-hidden="true">
                 /
               </span>
-              <button
-                type="button"
-                onClick={onClearSubcategories}
-                className={`hover:underline underline-offset-4 cursor-pointer ${
-                  activeSubcategories.length > 0 ? 'text-[#5C5B57]' : 'text-[#141413] font-medium'
-                }`}
-              >
+              <span className="text-[#141413] font-medium">
                 {DEPARTMENT_LABELS[activeDepartment]}
-              </button>
+              </span>
             </>
           )}
 
@@ -225,48 +183,6 @@ export function CatalogView({
         )}
       </div>
 
-      {hasActiveCriteria && (
-        <div className="mb-6 flex flex-wrap items-center gap-2 border-b border-[#1D221C]/10 pb-4">
-          {query.trim() && (
-            <button type="button" onClick={() => onQueryChange('')} className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#1D221C]/15 bg-[#F7F6F2] px-3 text-xs text-[#1D221C]">
-              Busca: {query.trim()} <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          )}
-          {activeDepartment && (
-            <button type="button" onClick={() => onSelectDepartment(null)} className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#1D221C]/15 bg-[#F7F6F2] px-3 text-xs text-[#1D221C]">
-              {DEPARTMENT_LABELS[activeDepartment]} <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          )}
-          {activeSubcategories.map((subcategory) => (
-            <button key={subcategory} type="button" onClick={() => onToggleSubcategory(subcategory)} className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#1D221C]/15 bg-[#F7F6F2] px-3 text-xs text-[#1D221C]">
-              {SUBCATEGORY_LABELS[subcategory]} <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          ))}
-          {activeBrands.map((brand) => (
-            <button key={brand} type="button" onClick={() => onToggleBrand(brand)} className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#1D221C]/15 bg-[#F7F6F2] px-3 text-xs text-[#1D221C]">
-              {brand} <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          ))}
-          {selectedSizeEntries.map(({ group, size }) => (
-            <button key={`${group}-${size}`} type="button" onClick={() => onToggleSize(group, size)} className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#1D221C]/15 bg-[#F7F6F2] px-3 text-xs text-[#1D221C]">
-              {SIZE_GROUP_LABELS[group]} {size} <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          ))}
-          {activeUniverse && (
-            <button type="button" onClick={onClearUniverse} className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#1D221C]/15 bg-[#F7F6F2] px-3 text-xs text-[#1D221C]">
-              {UNIVERSE_LABELS[activeUniverse]} <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onClearAll}
-            className="ml-1 text-xs font-semibold text-[#1D221C] underline underline-offset-4 cursor-pointer"
-          >
-            Limpar tudo
-          </button>
-        </div>
-      )}
-
       {/* Heading + Sort bar */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#E4E2DA] mb-6">
         <div className="min-w-0">
@@ -280,31 +196,10 @@ export function CatalogView({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          {totalCatalogCount > 0 && (
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#E4E2DA] bg-white px-3.5 h-10">
-              <SlidersHorizontal className="w-3.5 h-3.5 text-[#5C5B57]" aria-hidden="true" />
-              <label htmlFor="catalog-sort-mode" className="sr-only">
-                Ordenar resultados
-              </label>
-              <select
-                id="catalog-sort-mode"
-                value={sortMode}
-                onChange={(e) => onSortChange(e.target.value as SortMode)}
-                className="bg-transparent text-[13px] font-medium text-[#141413] focus:outline-none cursor-pointer"
-              >
-                <option value="relevance">Relevância</option>
-                <option value="price-asc">Menor preço</option>
-                <option value="price-desc">Maior preço</option>
-                <option value="discount-desc">Maior desconto</option>
-              </select>
-            </div>
-          )}
-        </div>
       </div>
 
       {/* Persistent clean search + 2-level hierarchy + orthogonal size */}
-      <div className="bg-white border border-[#E4E2DA] rounded-2xl p-4 sm:p-5 mb-8 space-y-5">
+      <div className="bg-white border border-[#E4E2DA] rounded-2xl p-3 sm:p-4 mb-5 space-y-4">
         <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2.5">
           <div className="relative flex-1">
             <Search
@@ -338,40 +233,10 @@ export function CatalogView({
             type="submit"
             className="h-11 px-5 bg-[#141413] text-[#F7F6F2] text-sm font-medium rounded-xl hover:bg-[#2a2a28] transition-colors whitespace-nowrap cursor-pointer"
           >
-            Filtrar
+            Buscar
           </button>
         </form>
 
-        {activeUniverse && (
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-[#5C5B57]">Seleção:</span>
-            <button
-              type="button"
-              onClick={onClearUniverse}
-              className="h-7 px-3 rounded-full bg-[#141413] text-[#F7F6F2] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              {UNIVERSE_LABELS[activeUniverse]}
-              <X className="w-3 h-3" aria-hidden="true" />
-            </button>
-          </div>
-        )}
-
-        <TaxonomyFilterBar
-          departments={departments}
-          totalCount={totalCatalogCount}
-          activeDepartment={activeDepartment}
-          activeSubcategories={activeSubcategories}
-          brands={brands}
-          activeBrands={activeBrands}
-          availableSizes={availableSizes}
-          activeSizes={activeSizes}
-          onSelectDepartment={onSelectDepartment}
-          onToggleSubcategory={onToggleSubcategory}
-          onClearSubcategories={onClearSubcategories}
-          onToggleBrand={onToggleBrand}
-          onToggleSize={onToggleSize}
-          onClearSizes={onClearSizes}
-        />
       </div>
 
       {/* Results body */}
