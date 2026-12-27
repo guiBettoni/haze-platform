@@ -291,6 +291,40 @@ function HazeApp() {
   const [activeBrands, setActiveBrands] = useState<string[]>(filterSeed.brands);
   const [activeSizes, setActiveSizes] = useState<SizeSelection>(filterSeed.sizes);
   const [activeGenders, setActiveGenders] = useState<ProductGender[]>(filterSeed.genders);
+    const [hasOpenFilterMenu, setHasOpenFilterMenu] = useState(false);
+  const [isFilterBarVisible, setIsFilterBarVisible] = useState(true);
+  const lastScrollYRef = useRef(0);
+
+  useEffect(() => {
+    if (view !== 'catalog') {
+      setIsFilterBarVisible(true);
+      return;
+    }
+
+    let ticking = false;
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+
+      window.requestAnimationFrame(() => {
+        const currentY = window.scrollY;
+        const delta = currentY - lastScrollYRef.current;
+
+        if (hasOpenFilterMenu || filterDrawerOpen || currentY <= 140) {
+          setIsFilterBarVisible(true);
+        } else if (Math.abs(delta) > 14) {
+          setIsFilterBarVisible(delta < 0);
+        }
+
+        lastScrollYRef.current = currentY;
+        ticking = false;
+      });
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [view, hasOpenFilterMenu, filterDrawerOpen]);
+
   const [minPrice, setMinPrice] = useState<number | null>(filterSeed.minPrice);
   const [maxPrice, setMaxPrice] = useState<number | null>(filterSeed.maxPrice);
   const [activeUniverse, setActiveUniverse] = useState<Universe | null>(filterSeed.universe);
@@ -861,10 +895,17 @@ function HazeApp() {
           </div>
         )}
 
-        {view === 'catalog' && (
-          <div className="sticky top-0 z-30 border-b-2 border-[#181A18] bg-[#FAF8F5] shadow-[0_4px_0_#B8E600]">
+                {view === 'catalog' && (
+          <div
+            className={`sticky top-[88px] z-20 border-b-2 border-[#181A18] bg-[#FAF8F5] shadow-[0_4px_0_#B8E600] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
+              isFilterBarVisible
+                ? 'translate-y-0 pointer-events-auto'
+                : '-translate-y-[calc(100%+92px)] pointer-events-none'
+            }`}
+          >
+
             <div className="mx-auto max-w-[1320px] px-3 py-2 sm:px-6 lg:px-10">
-              <div className="mb-5 flex flex-col gap-2.5 rounded-lg border-2 border-[#181A18] bg-[#FAF8F5] p-2.5 shadow-[4px_4px_0px_#181A18] sm:px-3.5 sm:py-2.5">
+              <div className="flex flex-col gap-2.5 rounded-lg border-2 border-[#181A18] bg-[#FAF8F5] p-2.5 shadow-[4px_4px_0px_#181A18] sm:px-3.5 sm:py-2.5">
                 <div className="no-scrollbar flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto border-b border-dashed border-[#181A18]/25 pb-2.5">
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
                     <button ref={filterTriggerRef} type="button" onClick={() => handleOpenFilterDrawer(false, 'filter')} aria-haspopup="dialog" aria-expanded={filterDrawerOpen}
@@ -884,7 +925,7 @@ function HazeApp() {
                   <label className="ml-auto flex min-h-[38px] shrink-0 items-center gap-1.5 rounded border-[1.5px] border-[#181A18] bg-white px-2.5 py-1 font-mono text-[11px] font-bold uppercase shadow-[2px_2px_0px_#181A18] sm:min-h-0">
                     <span className="text-[#181A18]/60">Ordenar</span>
                     <select aria-label="Ordenar resultados" value={sortMode} onChange={(event) => handleSortChange(event.target.value as SortMode)} className="cursor-pointer bg-transparent font-mono text-[11px] font-bold uppercase text-[#181A18] focus:outline-none">
-                      <option value="relevance">Relev&#226;ncia</option><option value="price-asc">Menor pre&#231;o</option><option value="price-desc">Maior pre&#231;o</option><option value="discount-desc">Maior desconto</option>
+                      <option value="relevance">Relevância</option><option value="price-asc">Menor preço</option><option value="price-desc">Maior preço</option><option value="discount-desc">Maior desconto</option>
                     </select>
                   </label>
                 </div>
@@ -892,17 +933,28 @@ function HazeApp() {
                 <QuickFilterBar
                   departments={drawerDepartments}
                   brands={brands}
+                  sizes={availableSizes}
                   activeDepartment={activeDepartment}
                   activeSubcategories={activeSubcategories}
+                  activeSizes={activeSizes}
                   activeBrands={activeBrands}
                   onSelectDepartment={(department) => handleSelectDepartment(department, false)}
                   onToggleSubcategory={handleToggleSubcategory}
+                  onToggleSize={(group, size) =>
+                    setActiveSizes((prev) => ({
+                      ...prev,
+                      [group]: toggleSelection(prev[group], size),
+                    }))
+                  }
                   onToggleBrand={handleToggleBrand}
+                  onOpenMenuChange={setHasOpenFilterMenu}
                 />
-              </div>
+                </div>
             </div>
           </div>
         )}
+
+
 
         {view === 'catalog' ? (
           <CatalogView

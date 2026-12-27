@@ -1,9 +1,21 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { ChevronDown, Search } from 'lucide-react';
-import { DEPARTMENT_LABELS, SUBCATEGORY_LABELS, type Department, type Subcategory } from '../types';
-import type { BrandCount, DepartmentCount } from './TaxonomyFilterBar';
+import {
+  DEPARTMENT_LABELS,
+  SIZE_GROUP_LABELS,
+  SIZE_GROUP_ORDER,
+  SUBCATEGORY_LABELS,
+  type Department,
+  type SizeGroup,
+  type SizeSelection,
+  type Subcategory,
+} from '../types';
+import type { BrandCount, DepartmentCount, SizeCount } from './TaxonomyFilterBar';
 
 interface QuickFilterBarProps {
+  sizes: Record<SizeGroup, SizeCount[]>;
+  activeSizes: SizeSelection;
+  onToggleSize: (group: SizeGroup, size: string) => void;
   departments: DepartmentCount[];
   brands: BrandCount[];
   activeDepartment: Department | null;
@@ -12,11 +24,15 @@ interface QuickFilterBarProps {
   onSelectDepartment: (department: Department | null) => void;
   onToggleSubcategory: (subcategory: Subcategory) => void;
   onToggleBrand: (brand: string) => void;
+  onOpenMenuChange?: (isOpen: boolean) => void;
 }
 
-type FilterMenu = 'department' | 'category' | 'brand' | null;
+type FilterMenu = 'department' | 'category' | 'size' | 'brand' | null;
 
 export function QuickFilterBar({
+  sizes,
+  activeSizes,
+  onToggleSize,
   departments,
   brands,
   activeDepartment,
@@ -25,6 +41,7 @@ export function QuickFilterBar({
   onSelectDepartment,
   onToggleSubcategory,
   onToggleBrand,
+  onOpenMenuChange,
 }: QuickFilterBarProps) {
   const [openMenu, setOpenMenu] = useState<FilterMenu>(null);
   const [brandSearch, setBrandSearch] = useState('');
@@ -45,9 +62,10 @@ export function QuickFilterBar({
   }, [brands, activeBrands, brandSearch]);
 
   useEffect(() => {
+    onOpenMenuChange?.(openMenu !== null);
     if (openMenu !== 'brand') return;
     brandSearchRef.current?.focus();
-  }, [openMenu]);
+  }, [openMenu, onOpenMenuChange]);
 
   useEffect(() => {
     if (!openMenu) return;
@@ -70,7 +88,12 @@ export function QuickFilterBar({
   const activeBrandLabels = activeBrands;
   const categorySummary = activeCategoryLabels.length ? `${activeCategoryLabels[0]}${activeCategoryLabels.length > 1 ? ` +${activeCategoryLabels.length - 1}` : ''}` : '';
   const brandSummary = activeBrandLabels.length ? `${activeBrandLabels[0]}${activeBrandLabels.length > 1 ? ` +${activeBrandLabels.length - 1}` : ''}` : '';
-
+  const selectedSizesList = SIZE_GROUP_ORDER.flatMap((group) =>
+    activeSizes[group].map((size) => ({ group, size })),
+  );
+  const sizeSummary = selectedSizesList.length
+    ? `${selectedSizesList[0].size}${selectedSizesList.length > 1 ? ` +${selectedSizesList.length - 1}` : ''}`
+    : '';
   const triggerClass = (active: boolean) =>
     `inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border px-2.5 py-1 font-mono text-[11px] uppercase ${
       active
@@ -137,6 +160,76 @@ export function QuickFilterBar({
           {categoryOptions.length === 0 && <p className="px-2 py-3 font-mono text-[11px] uppercase text-[#181A18]/60">Sem categorias disponíveis</p>}
         </div>}
       </div>
+            <div className="relative shrink-0">
+        <button
+          type="button"
+          aria-expanded={openMenu === 'size'}
+          aria-haspopup="listbox"
+          onClick={() => setOpenMenu(openMenu === 'size' ? null : 'size')}
+          className={`${triggerClass(selectedSizesList.length > 0)} min-h-[38px] sm:min-h-0`}
+        >
+          Tamanho{sizeSummary ? `: ${sizeSummary}` : ''}
+          {selectedSizesList.length > 0 ? (
+            <span
+              onClick={(event) => {
+                event.stopPropagation();
+                selectedSizesList.forEach(({ group, size }) => onToggleSize(group, size));
+                setOpenMenu(null);
+              }}
+              className="ml-0.5 font-black"
+              aria-label="Limpar tamanhos"
+            >
+              ×
+            </span>
+          ) : (
+            <ChevronDown className="h-3 w-3" aria-hidden="true" />
+          )}
+        </button>
+        {openMenu === 'size' && (
+          <div role="listbox" aria-label="Selecionar tamanhos" aria-multiselectable="true" className="absolute left-0 top-full z-40 mt-1.5 max-h-80 min-w-[260px] max-w-[340px] overflow-y-auto rounded-lg border-2 border-[#181A18] bg-[#FAF8F5] p-2.5 shadow-[5px_5px_0px_#181A18]">
+            {SIZE_GROUP_ORDER.map((group) => {
+              const groupOptions = sizes[group] ?? [];
+              if (groupOptions.length === 0) return null;
+              return (
+                <div key={group} className="mb-2.5 last:mb-0">
+                  <p className="mb-1.5 font-mono text-[10px] font-black uppercase tracking-wider text-[#181A18]/60">
+                    {SIZE_GROUP_LABELS[group]}
+                  </p>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {groupOptions.map(({ size, count }) => {
+                      const active = activeSizes[group].includes(size);
+                      const disabled = count === 0 && !active;
+                      return (
+                        <button
+                          key={`${group}-${size}`}
+                          type="button"
+                          role="option"
+                          aria-selected={active}
+                          disabled={disabled}
+                          onClick={() => onToggleSize(group, size)}
+                          className={`flex flex-col items-center justify-center rounded border py-1 font-mono text-[11px] uppercase transition-colors ${
+                            disabled
+                              ? 'cursor-not-allowed border-transparent text-[#181A18]/30'
+                              : active
+                                ? 'border-[#181A18] bg-[#B8E600] font-black text-[#181A18] shadow-[1px_1px_0px_#181A18]'
+                                : 'border-[#181A18]/30 bg-white font-bold text-[#181A18] hover:border-[#181A18] hover:bg-[#00C2CB]/20 cursor-pointer'
+                          }`}
+                        >
+                          <span>{size}</span>
+                          <span className="text-[9px] opacity-60">{count}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      
+      
 
       <div className="relative shrink-0">
         <button type="button" aria-expanded={openMenu === 'brand'} aria-haspopup="listbox" onClick={() => { const opening = openMenu !== 'brand'; setBrandSearch(''); setOpenMenu(opening ? 'brand' : null); }} className={`${triggerClass(activeBrands.length > 0)} min-h-[38px] sm:min-h-0`}>
