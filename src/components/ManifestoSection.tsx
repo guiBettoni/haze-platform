@@ -17,12 +17,12 @@ export function ManifestoSection({ onExploreFeed }: ManifestoSectionProps) {
               Sobre a HAZE / busca independente
             </p>
             <h2 className="font-display text-3xl font-black uppercase leading-[0.95] tracking-[-0.035em] text-[#1D221C] headline-balance sm:text-4xl">
-              Um lugar só para conferir preço, Pix e grade real nas lojas.
+              Sua busca surfwear, centralizada na palma da mão.
             </h2>
             <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-[#1D221C]/75">
-              Reunimos peças de surfwear e streetwear direto das lojas oficiais e surf shops
-              brasileiras. Filtre pelo seu tamanho, compare onde ainda tem estoque e vá direto para
-              a página da loja sem abrir dez abas.
+              Encontre surfwear e streetwear de lojas oficiais e surf shops brasileiras em um só
+              lugar. Pelo celular ou computador, filtre pelo seu tamanho, compare preços e estoque
+              e siga direto para a loja.
             </p>
           </div>
 

@@ -52,5 +52,14 @@
     "baseUrl": "https://www.rockcity.com.br",
     "enabled": true,
     "defaultUniverse": "stoner-vintage"
+  },
+  {
+    "id": "reverse-boardshop",
+    "name": "Reverse Board Shop",
+    "platform": "nuvemshop",
+    "baseUrl": "https://reverseboardshop.com.br",
+    "enabled": true,
+    "maxPages": 30,
+    "defaultUniverse": "skate"
   }
 ]
