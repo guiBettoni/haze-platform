@@ -752,6 +752,13 @@ function HazeApp() {
     setSortMode('relevance');
     setCurrentPage(1);
   };
+
+  const handleSelectShopCategory = (department: Department, subcategories?: Subcategory[]) => {
+    handleClearAll();
+    setActiveDepartment(department);
+    setActiveSubcategories(subcategories ?? []);
+    openCatalogView();
+  };
   const openSelectedProduct = useCallback((product: Product) => {
     productScrollPositionRef.current = window.scrollY;
     setSelectedProduct(product);
@@ -830,6 +837,7 @@ function HazeApp() {
         }}
         onJumpSection={jumpToSection}
         onResetHome={handleBackHome}
+        onSelectShopCategory={handleSelectShopCategory}
       />
 
       <main className="flex-1">
