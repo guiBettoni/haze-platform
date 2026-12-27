@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, Search, X } from 'lucide-react';
-import { useEffect, useRef, type FormEvent, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import {
   DEPARTMENT_LABELS,
   SUBCATEGORY_LABELS,
@@ -78,8 +78,18 @@ export function CatalogView({
     activeUniverse,
     sortMode,
   });
+  const [productsVisible, setProductsVisible] = useState(true);
+  const previousPageProductsRef = useRef(pageProducts);
   const rangeStart = filteredCount === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const rangeEnd = Math.min(currentPage * pageSize, filteredCount);
+
+  useLayoutEffect(() => {
+    if (previousPageProductsRef.current === pageProducts) return;
+    previousPageProductsRef.current = pageProducts;
+    setProductsVisible(false);
+    const frame = requestAnimationFrame(() => setProductsVisible(true));
+    return () => cancelAnimationFrame(frame);
+  }, [pageProducts]);
 
   useEffect(() => {
     const previous = previousGridStateRef.current;
@@ -136,7 +146,7 @@ export function CatalogView({
           <button
             type="button"
             onClick={onBackHome}
-            className="inline-flex items-center gap-1.5 text-[#141413] font-medium hover:underline underline-offset-4 cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-[#181A18] font-medium hover:underline underline-offset-4 cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             Início
@@ -144,10 +154,10 @@ export function CatalogView({
 
           {activeDepartment && (
             <>
-              <span className="text-[#E4E2DA]" aria-hidden="true">
+              <span className="text-[#181A18]" aria-hidden="true">
                 /
               </span>
-              <span className="text-[#141413] font-medium">
+              <span className="text-[#181A18] font-medium">
                 {DEPARTMENT_LABELS[activeDepartment]}
               </span>
             </>
@@ -155,10 +165,10 @@ export function CatalogView({
 
           {activeSubcategories.length > 0 && (
             <>
-              <span className="text-[#E4E2DA]" aria-hidden="true">
+              <span className="text-[#181A18]" aria-hidden="true">
                 /
               </span>
-              <span className="text-[#141413] font-medium">
+              <span className="text-[#181A18] font-medium">
                 {activeSubcategories.length === 1
                   ? SUBCATEGORY_LABELS[activeSubcategories[0]]
                   : `${activeSubcategories.length} subcategorias`}
@@ -168,25 +178,25 @@ export function CatalogView({
 
           {!activeDepartment && activeUniverse && (
             <>
-              <span className="text-[#E4E2DA]" aria-hidden="true">
+              <span className="text-[#181A18]" aria-hidden="true">
                 /
               </span>
-              <span className="text-[#141413] font-medium">{UNIVERSE_LABELS[activeUniverse]}</span>
+              <span className="text-[#181A18] font-medium">{UNIVERSE_LABELS[activeUniverse]}</span>
             </>
           )}
         </div>
 
         {totalCatalogCount > 0 && (
-          <p className="tabular-nums font-medium text-[#1D221C]">
+          <p className="tabular-nums font-medium text-[#181A18]">
             Exibindo {filteredCount} de {totalCatalogCount} peças
           </p>
         )}
       </div>
 
       {/* Heading + Sort bar */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#E4E2DA] mb-6">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#181A18] mb-6">
         <div className="min-w-0">
-          <h1 className="font-display font-bold text-3xl sm:text-4xl tracking-[-0.03em] text-[#141413] break-words">
+          <h1 className="font-display font-bold text-3xl sm:text-4xl tracking-[-0.03em] text-[#181A18] break-words">
             {headingLabel}
           </h1>
           <p className="text-[14px] text-[#5C5B57] mt-1">
@@ -199,7 +209,7 @@ export function CatalogView({
       </div>
 
       {/* Persistent clean search + 2-level hierarchy + orthogonal size */}
-      <div className="bg-white border border-[#E4E2DA] rounded-2xl p-3 sm:p-4 mb-5 space-y-4">
+      <div className="bg-[#FFFFFF] border-[3px] border-[#181A18] shadow-[5px_5px_0_#B8E600] p-3 sm:p-4 mb-5 space-y-4">
         <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2.5">
           <div className="relative flex-1">
             <Search
@@ -216,14 +226,14 @@ export function CatalogView({
               value={query}
               onChange={(e) => onQueryChange(e.target.value)}
               placeholder="Buscar marca, bermuda, tênis..."
-              className="w-full h-11 pl-10 pr-9 bg-[#F7F6F2] text-[#141413] placeholder:text-[#5C5B57]/75 text-sm rounded-xl border border-[#E4E2DA] focus:outline-none focus:bg-white focus:border-[#141413] transition-colors"
+              className="w-full h-11 pl-10 pr-9 bg-[#F7F5EE] text-[#181A18] placeholder:text-[#5C5B57]/75 text-sm rounded-xl border border-[#181A18] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#181A18] transition-colors"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => onQueryChange('')}
                 aria-label="Limpar busca"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#5C5B57] hover:text-[#141413] cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#5C5B57] hover:text-[#181A18] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -231,7 +241,7 @@ export function CatalogView({
           </div>
           <button
             type="submit"
-            className="h-11 px-5 bg-[#141413] text-[#F7F6F2] text-sm font-medium rounded-xl hover:bg-[#2a2a28] transition-colors whitespace-nowrap cursor-pointer"
+            className="h-11 border-2 border-[#181A18] px-5 bg-[#B8E600] text-[#181A18] text-sm font-black uppercase font-mono shadow-[3px_3px_0_#FF1E8A] hover:-translate-y-0.5 transition-transform whitespace-nowrap cursor-pointer"
           >
             Buscar
           </button>
@@ -244,15 +254,15 @@ export function CatalogView({
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
           {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
             <div key={n} className="space-y-3">
-              <div className="aspect-[4/5] w-full bg-[#EFECE6] rounded-xl animate-pulse" />
-              <div className="h-3 w-1/3 bg-[#EFECE6] rounded animate-pulse" />
-              <div className="h-4 w-5/6 bg-[#EFECE6] rounded animate-pulse" />
+              <div className="aspect-[4/5] w-full bg-[#F7F5EE] rounded-xl animate-pulse" />
+              <div className="h-3 w-1/3 bg-[#F7F5EE] rounded-xl animate-pulse" />
+              <div className="h-4 w-5/6 bg-[#F7F5EE] rounded-xl animate-pulse" />
             </div>
           ))}
         </div>
       ) : totalCatalogCount === 0 ? (
-        <div className="bg-white border border-[#E4E2DA] rounded-2xl p-10 sm:p-14 text-center">
-          <h2 className="font-display font-bold text-2xl text-[#141413] mb-2">
+        <div className="bg-[#FFFFFF] border border-[#181A18] rounded-xl p-10 sm:p-14 text-center">
+          <h2 className="font-display font-bold text-2xl text-[#181A18] mb-2">
             Catálogo em preparação
           </h2>
           <p className="text-sm text-[#5C5B57] max-w-md mx-auto mb-6">
@@ -262,14 +272,14 @@ export function CatalogView({
           <button
             type="button"
             onClick={onBackHome}
-            className="h-11 px-6 bg-[#141413] text-[#F7F6F2] text-sm font-medium rounded-xl hover:bg-[#2a2a28] transition-colors cursor-pointer"
+            className="h-11 border-2 border-[#181A18] px-6 bg-[#B8E600] text-[#181A18] text-sm font-black uppercase font-mono shadow-[3px_3px_0_#FF1E8A] hover:-translate-y-0.5 transition-transform cursor-pointer"
           >
             Voltar para início
           </button>
         </div>
       ) : filteredCount === 0 ? (
-        <div className="bg-white border border-[#E4E2DA] rounded-2xl p-10 sm:p-14 text-center">
-          <p className="font-display font-bold text-2xl text-[#141413] mb-2">
+        <div className="bg-[#FFFFFF] border border-[#181A18] rounded-xl p-10 sm:p-14 text-center">
+          <p className="font-display font-bold text-2xl text-[#181A18] mb-2">
             Nenhuma peça encontrada{selectedSizeEntries.length > 0 ? `: ${selectedSizeSummary}` : ''}
           </p>
           <p className="text-sm text-[#5C5B57] max-w-md mx-auto mb-6">
@@ -278,14 +288,14 @@ export function CatalogView({
           <button
             type="button"
             onClick={onClearAll}
-            className="h-11 px-6 bg-[#B8E600] text-[#141413] text-sm font-semibold rounded-xl hover:bg-[#A5CF00] transition-colors cursor-pointer"
+            className="h-11 border-2 border-[#181A18] px-6 bg-[#B8E600] text-[#181A18] text-sm font-black uppercase font-mono shadow-[3px_3px_0_#FF1E8A] hover:-translate-y-0.5 transition-transform cursor-pointer"
           >
             Limpar filtros
           </button>
         </div>
       ) : (
         <>
-          <div ref={productGridRef} className="grid scroll-mt-24 grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-8 sm:gap-x-6 sm:gap-y-10">
+          <div ref={productGridRef} className={`grid scroll-mt-24 grid-cols-2 gap-x-4 gap-y-8 transition-opacity duration-150 md:grid-cols-3 lg:grid-cols-4 sm:gap-x-6 sm:gap-y-10 ${productsVisible ? 'opacity-100' : 'opacity-0'}`}>
             {pageProducts.map((product) => (
               <ProductCard
                 key={product.id}
@@ -299,16 +309,16 @@ export function CatalogView({
           {/* Clean editorial pagination */}
           <nav
             aria-label="Paginação do catálogo"
-            className="mt-12 pt-6 border-t border-[#E4E2DA] flex flex-col sm:flex-row items-center justify-between gap-4"
+            className="mt-12 pt-6 border-t border-[#181A18] flex flex-col sm:flex-row items-center justify-between gap-4"
           >
             <button
               type="button"
               disabled={currentPage <= 1}
               onClick={() => onPageChange(currentPage - 1)}
-              className={`w-full sm:w-auto h-11 px-5 rounded-full border text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors ${
+              className={`w-full sm:w-auto h-11 px-5 rounded-xl border-2 border-[#181A18] text-sm font-bold uppercase font-mono inline-flex items-center justify-center gap-2 transition-colors ${
                 currentPage <= 1
-                  ? 'bg-[#EFECE6]/50 text-[#5C5B57]/50 border-[#E4E2DA] cursor-not-allowed'
-                  : 'bg-white text-[#141413] border-[#E4E2DA] hover:border-[#141413] cursor-pointer'
+                  ? 'bg-[#F7F5EE]/50 text-[#5C5B57]/50 border-[#181A18] cursor-not-allowed'
+                  : 'bg-[#FFFFFF] text-[#181A18] border-[#181A18] hover:border-[#181A18] cursor-pointer'
               }`}
             >
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
@@ -316,7 +326,7 @@ export function CatalogView({
             </button>
 
             <div className="text-center tabular-nums">
-              <p className="text-sm font-medium text-[#141413]">
+              <p className="text-sm font-medium text-[#181A18]">
                 Página {currentPage} de {totalPages}
               </p>
               <p className="text-xs text-[#5C5B57] mt-0.5">
@@ -328,10 +338,10 @@ export function CatalogView({
               type="button"
               disabled={currentPage >= totalPages}
               onClick={() => onPageChange(currentPage + 1)}
-              className={`w-full sm:w-auto h-11 px-5 rounded-full border text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors ${
+              className={`w-full sm:w-auto h-11 px-5 rounded-xl border-2 border-[#181A18] text-sm font-bold uppercase font-mono inline-flex items-center justify-center gap-2 transition-colors ${
                 currentPage >= totalPages
-                  ? 'bg-[#EFECE6]/50 text-[#5C5B57]/50 border-[#E4E2DA] cursor-not-allowed'
-                  : 'bg-[#141413] text-[#F7F6F2] border-[#141413] hover:bg-[#2a2a28] cursor-pointer'
+                  ? 'bg-[#F7F5EE]/50 text-[#5C5B57]/50 border-[#181A18] cursor-not-allowed'
+                  : 'bg-[#181A18] text-[#F7F5EE] border-[#181A18] hover:bg-[#2a2a28] cursor-pointer'
               }`}
             >
               Próxima

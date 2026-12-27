@@ -40,10 +40,10 @@ export function PriceHistoryChart({ points }: PriceHistoryChartProps) {
   const yTicks = [domainMax, (domainMax + domainMin) / 2, domainMin];
 
   return (
-    <div className="bg-white border border-[#E4E2DA] rounded-2xl p-4 sm:p-5">
-      <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-[#E4E2DA]">
+    <div className="bg-[#FFFFFF] border border-[#181A18] rounded-none p-4 sm:p-5">
+      <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-[#181A18]">
         <span className="text-xs text-[#5C5B57]">Variação registrada</span>
-        <span className="text-xs font-medium text-[#141413] tabular-nums">
+        <span className="text-xs font-medium text-[#181A18] tabular-nums">
           Mín: {formatBRLValue(minVal)} · Máx: {formatBRLValue(maxVal)}
         </span>
       </div>
@@ -63,7 +63,7 @@ export function PriceHistoryChart({ points }: PriceHistoryChartProps) {
                 x2={width - padRight}
                 y1={y}
                 y2={y}
-                stroke="#E4E2DA"
+                stroke="#181A18"
                 strokeDasharray="3 3"
                 strokeWidth="1"
               />
@@ -86,14 +86,14 @@ export function PriceHistoryChart({ points }: PriceHistoryChartProps) {
           x2={width - padRight}
           y1={padTop + chartH}
           y2={padTop + chartH}
-          stroke="#E4E2DA"
+          stroke="#181A18"
           strokeWidth="1"
         />
 
         <path
           d={linePath}
           fill="none"
-          stroke="#141413"
+          stroke="#181A18"
           strokeWidth="2"
           strokeLinejoin="round"
         />
@@ -108,8 +108,8 @@ export function PriceHistoryChart({ points }: PriceHistoryChartProps) {
                 cx={cx}
                 cy={cy}
                 r={isMin ? 4.5 : 3}
-                fill={isMin ? '#B8E600' : '#141413'}
-                stroke="#141413"
+                fill={isMin ? '#B8E600' : '#181A18'}
+                stroke="#181A18"
                 strokeWidth="1.5"
               />
               <text

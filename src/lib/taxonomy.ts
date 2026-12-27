@@ -153,13 +153,6 @@ export function classifyTaxonomy(
     return { department: 'vestuario', subcategory: 'jaquetas' };
   }
   if (
-    /\b(moletom|moleton|hoodie|crewneck|blusao|sueter|sweater|tricot?|fleece|cardigan|careca|canguru|blusa de frio)\b/.test(
-      t,
-    )
-  ) {
-    return { department: 'vestuario', subcategory: 'moletons' };
-  }
-  if (
     /\b(vestido|dress|biquini|bikini|maio|saia|cropped|macaquinho|macacao|legging|top)\b/.test(t) ||
     /\bshorts?\s+feminino\b/.test(t)
   ) {
@@ -174,6 +167,14 @@ export function classifyTaxonomy(
   }
   if (/\b(calca|pants?|jeans|denim|jogger|cargo|chino)\b/.test(t)) {
     return { department: 'vestuario', subcategory: 'calcas' };
+  }
+  // A model/garment name takes precedence over fabric or lining terms like "fleece" or "moletom".
+  if (
+    /\b(moletom|moleton|hoodie|crewneck|blusao|sueter|sweater|tricot?|cardigan|careca|canguru|blusa de frio)\b/.test(
+      t,
+    )
+  ) {
+    return { department: 'vestuario', subcategory: 'moletons' };
   }
   if (
     /\b(camisetas?|t-?shirt|tee|regata|tank|polo|camisa|undershirt|box fit|manga longa|oversized|henley|kit branding)\b/.test(
@@ -246,6 +247,14 @@ export function getProductTaxonomy(product: Product): ProductTaxonomy {
     VALID_SUBCATEGORIES.has(product.subcategory) &&
     DEPARTMENT_SUBCATEGORIES[product.department].includes(product.subcategory)
   ) {
+    // Older catalog rows may have been classified as "moletons" from fleece/material wording.
+    // Re-check only those rows when the title clearly identifies shorts, bermuda, or pants.
+    if (product.subcategory === 'moletons') {
+      const titleTaxonomy = classifyTaxonomy(product.name);
+      if (titleTaxonomy.subcategory === 'bermudas' || titleTaxonomy.subcategory === 'calcas' || titleTaxonomy.subcategory === 'shorts-feminino') {
+        return titleTaxonomy;
+      }
+    }
     return {
       department: product.department,
       subcategory: product.subcategory,

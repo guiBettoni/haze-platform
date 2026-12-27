@@ -1,6 +1,7 @@
 
 import { ArrowLeft, ArrowRight, Pencil, SlidersHorizontal } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BrandQuickFilter } from './components/BrandQuickFilter';
 import { CatalogView, type SortMode } from './components/CatalogView';
 import { CompareDrawer } from './components/CompareDrawer';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -10,6 +11,7 @@ import { Header } from './components/Header';
 import { HeroSearch } from './components/HeroSearch';
 import { ManifestoSection } from './components/ManifestoSection';
 import { ProductCard } from './components/ProductCard';
+import { QuickFilterBar } from './components/QuickFilterBar';
 import type { BrandCount, DepartmentCount, SizeCount } from './components/TaxonomyFilterBar';
 import { UniverseSection } from './components/UniverseSection';
 import { AuthProvider } from './context/AuthContext';
@@ -556,13 +558,8 @@ function HazeApp() {
       productIdsByBrand.set(product.brand, productIds);
     }
     return Array.from(productIdsByBrand, ([key, productIds]) => ({ key, count: productIds.size }))
-      .sort((a, b) => a.key.localeCompare(b.key, 'pt-BR'));
+      .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key, 'pt-BR'));
   }, [categoryScopedProducts, effectiveSizes, minPrice, maxPrice]);
-
-  const featuredProducts = useMemo(
-    () => pickHomeHighlights(products, HOME_HIGHLIGHTS_COUNT),
-    [products],
-  );
 
   const filteredProducts = useMemo(() => {
     const inStockAndGenderMatched = brandScopedProducts.filter((product) =>
@@ -592,6 +589,11 @@ function HazeApp() {
     }
     return matched;
   }, [brandScopedProducts, effectiveSizes, effectiveGenders, minPrice, maxPrice, sortMode]);
+
+  const featuredProducts = useMemo(
+    () => pickHomeHighlights(filteredProducts, HOME_HIGHLIGHTS_COUNT),
+    [filteredProducts],
+  );
 
   const genderCounts = useMemo<Record<ProductGender, number>>(() => ({
     feminino: filteredProducts.filter((product) => product.gender === 'feminino').length,
@@ -656,6 +658,9 @@ function HazeApp() {
 
   const handleSelectDepartment = (department: Department | null, navigate = true) => {
     setActiveDepartment(department);
+    if (department !== null) {
+      setActiveSubcategories((current) => current.filter((subcategory) => DEPARTMENT_SUBCATEGORIES[department].includes(subcategory)));
+    }
     setCurrentPage(1);
     if (navigate && view === 'home' && department !== null) {
       openCatalogView();
@@ -673,7 +678,6 @@ function HazeApp() {
   const handleToggleBrand = (brand: string) => {
     setActiveBrands((current) => toggleSelection(current, brand));
     setCurrentPage(1);
-    if (view === 'home') openCatalogView();
   };
 
   const handleToggleSize = (group: SizeGroup, size: string) => {
@@ -788,6 +792,7 @@ function HazeApp() {
   if (maxPrice !== null) filterChips.push({ key: 'max-price', label: `Até R$ ${maxPrice}`, remove: () => setMaxPrice(null) });
   if (activeUniverse) filterChips.push({ key: 'universe', label: activeUniverse, remove: () => setActiveUniverse(null) });
   if (mySizeEnabled) filterChips.push({ key: 'my-size', label: 'Meu tamanho ligado', remove: () => setMySizeEnabled(false) });
+  const visibleActiveFilterChips = filterChips.filter((chip) => chip.key !== 'department' && !chip.key.startsWith('subcategory-') && !chip.key.startsWith('brand-'));
 
   const handleClearPanel = () => {
     if (profileEditing) {
@@ -800,8 +805,8 @@ function HazeApp() {
 
   if (adminOpen) {
     return (
-      <div className="min-h-screen bg-[#F7F6F2] text-[#141413] flex flex-col">
-        <div className="bg-[#141413] text-[#F7F6F2] px-4 sm:px-6 lg:px-10 h-12 flex items-center justify-between">
+      <div className="min-h-screen bg-[#F7F5EE] text-[#121311] flex flex-col">
+        <div className="bg-[#181A18] text-[#F7F5EE] px-4 sm:px-6 lg:px-10 h-12 flex items-center justify-between">
           <button
             type="button"
             onClick={() => {
@@ -827,7 +832,7 @@ function HazeApp() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F6F2] text-[#141413]">
+    <div className="min-h-screen flex flex-col bg-[#F7F5EE] text-[#121311]">
       <Header
         searchQuery={query}
         onSearchChange={(val) => handleQueryChange(val, true, false)}
@@ -843,12 +848,12 @@ function HazeApp() {
       <main className="flex-1">
         {loadError && (
           <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-10 pt-6">
-            <div className="border border-[#E4E2DA] bg-white rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <p className="text-sm text-[#141413]">{loadError}</p>
+            <div className="border border-[#181A18] bg-[#FFFFFF] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-sm text-[#181A18]">{loadError}</p>
               <button
                 type="button"
                 onClick={() => void loadCatalog()}
-                className="px-4 py-2 bg-[#141413] text-[#F7F6F2] text-xs font-medium rounded-lg hover:bg-[#2a2a28] cursor-pointer self-start sm:self-auto"
+                className="px-4 py-2 bg-[#181A18] text-[#F7F5EE] text-xs font-medium rounded-xl hover:bg-[#2a2a28] cursor-pointer self-start sm:self-auto"
               >
                 Tentar de novo
               </button>
@@ -856,31 +861,48 @@ function HazeApp() {
           </div>
         )}
 
-        {view === 'catalog' && <div className="sticky top-[68px] z-30 border-b-2 border-[#1D221C] bg-[#F7F6F2]/95 shadow-sm backdrop-blur-sm">
-          <div className="mx-auto flex max-w-[1320px] items-center gap-2 px-3 py-2 sm:px-6 lg:px-10">
-            <button ref={filterTriggerRef} type="button" onClick={() => handleOpenFilterDrawer(false, 'filter')} aria-haspopup="dialog" aria-expanded={filterDrawerOpen}
-            className="inline-flex min-h-12 shrink-0 items-center gap-1.5 border-2 border-[#1D221C] bg-[#1D221C] px-2 text-[10px] font-bold uppercase text-[#F7F6F2] shadow-[3px_3px_0_#B8E600] sm:gap-2 sm:px-4 sm:text-xs">
-              <SlidersHorizontal className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" /> Filtrar ({activeFilterCount})
-            </button>
-            <div className="flex min-w-0 flex-1 items-center gap-1.5">
-              <button ref={mySizeTriggerRef} type="button" onClick={handleMySizeButton} aria-pressed={mySizeEnabled}
-                className={`min-h-12 shrink-0 whitespace-nowrap border-2 px-2 text-[10px] font-bold uppercase sm:px-4 sm:text-xs ${mySizeEnabled ? 'border-[#1D221C] bg-[#B8E600] text-[#1D221C]' : 'border-[#1D221C]/25 bg-white text-[#1D221C]'}`}>
-                Meu tamanho {mySizeEnabled ? '· ligado' : ''}
-              </button>
-              {mySizeProfile && <button ref={editMySizeTriggerRef} type="button" aria-label="Editar meu tamanho" onClick={() => handleOpenFilterDrawer(true, 'edit-profile')} className="inline-flex min-h-12 min-w-12 items-center justify-center border-2 border-[#1D221C]/25 bg-white text-[#1D221C]" title="Editar meu tamanho"><Pencil className="h-4 w-4" /></button>}
+        {view === 'catalog' && (
+          <div className="sticky top-0 z-30 border-b-2 border-[#181A18] bg-[#FAF8F5] shadow-[0_4px_0_#B8E600]">
+            <div className="mx-auto max-w-[1320px] px-3 py-2 sm:px-6 lg:px-10">
+              <div className="mb-5 flex flex-col gap-2.5 rounded-lg border-2 border-[#181A18] bg-[#FAF8F5] p-2.5 shadow-[4px_4px_0px_#181A18] sm:px-3.5 sm:py-2.5">
+                <div className="no-scrollbar flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto border-b border-dashed border-[#181A18]/25 pb-2.5">
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <button ref={filterTriggerRef} type="button" onClick={() => handleOpenFilterDrawer(false, 'filter')} aria-haspopup="dialog" aria-expanded={filterDrawerOpen}
+                      className="inline-flex min-h-[38px] items-center gap-2 rounded border-2 border-[#181A18] bg-[#181A18] px-2.5 py-1 font-mono text-[11px] font-bold uppercase text-[#B8E600] shadow-[2px_2px_0px_#00C2CB] cursor-pointer sm:min-h-0">
+                      <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" /> Mais filtros ({activeFilterCount})
+                    </button>
+                    <button ref={mySizeTriggerRef} type="button" onClick={handleMySizeButton} aria-pressed={mySizeEnabled}
+                      className={`inline-flex min-h-[38px] items-center gap-2 rounded border-[1.5px] border-[#181A18] px-2.5 py-1 font-mono text-[11px] font-bold uppercase shadow-[2px_2px_0px_#181A18] cursor-pointer sm:min-h-0 ${mySizeEnabled ? 'bg-[#B8E600] text-[#181A18]' : 'bg-white text-[#181A18] hover:bg-[#FFE600]'}`}>
+                      Meu tamanho {mySizeEnabled ? '· ligado' : ''}
+                    </button>
+                    {mySizeProfile && <button ref={editMySizeTriggerRef} type="button" aria-label="Editar meu tamanho" onClick={() => handleOpenFilterDrawer(true, 'edit-profile')} className="inline-flex h-[38px] w-[38px] items-center justify-center rounded border-[1.5px] border-[#181A18] bg-white text-[#181A18] shadow-[2px_2px_0px_#181A18] hover:bg-[#00C2CB] cursor-pointer sm:h-7 sm:w-7" title="Editar meu tamanho"><Pencil className="h-3.5 w-3.5" /></button>}
+                  </div>
+                  {filterChips.length > 0 && <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-1" aria-label="Filtros ativos">
+                    {visibleActiveFilterChips.map((chip) => <button key={chip.key} type="button" onClick={chip.remove} className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded border-[1.5px] border-[#181A18] bg-[#FFE600] px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[#181A18] shadow-[2px_2px_0px_#181A18] hover:bg-[#FF5E1A] hover:text-white cursor-pointer sm:min-h-0">{chip.label}<span aria-hidden="true" className="text-sm font-black leading-none">{ '\u00d7' }</span></button>)}
+                    <button type="button" onClick={handleClearAll} className="min-h-[38px] whitespace-nowrap font-mono text-[10px] font-bold uppercase text-[#FF1E8A] underline hover:text-[#181A18] cursor-pointer sm:min-h-0">Limpar ({filterChips.length})</button>
+                  </div>}
+                  <label className="ml-auto flex min-h-[38px] shrink-0 items-center gap-1.5 rounded border-[1.5px] border-[#181A18] bg-white px-2.5 py-1 font-mono text-[11px] font-bold uppercase shadow-[2px_2px_0px_#181A18] sm:min-h-0">
+                    <span className="text-[#181A18]/60">Ordenar</span>
+                    <select aria-label="Ordenar resultados" value={sortMode} onChange={(event) => handleSortChange(event.target.value as SortMode)} className="cursor-pointer bg-transparent font-mono text-[11px] font-bold uppercase text-[#181A18] focus:outline-none">
+                      <option value="relevance">Relev&#226;ncia</option><option value="price-asc">Menor pre&#231;o</option><option value="price-desc">Maior pre&#231;o</option><option value="discount-desc">Maior desconto</option>
+                    </select>
+                  </label>
+                </div>
+
+                <QuickFilterBar
+                  departments={drawerDepartments}
+                  brands={brands}
+                  activeDepartment={activeDepartment}
+                  activeSubcategories={activeSubcategories}
+                  activeBrands={activeBrands}
+                  onSelectDepartment={(department) => handleSelectDepartment(department, false)}
+                  onToggleSubcategory={handleToggleSubcategory}
+                  onToggleBrand={handleToggleBrand}
+                />
+              </div>
             </div>
-            <label className="flex min-h-12 shrink-0 items-center gap-1 border-2 border-[#1D221C]/25 bg-white px-2 text-[10px] font-bold uppercase text-[#1D221C] sm:gap-2 sm:px-3 sm:text-xs">
-              <span className="hidden sm:inline">Ordenar</span>
-              <select aria-label="Ordenar resultados" value={sortMode} onChange={(event) => handleSortChange(event.target.value as SortMode)} className="max-w-[92px] bg-transparent text-xs font-semibold sm:max-w-none">
-                <option value="relevance">Relevância</option><option value="price-asc">Menor preço</option><option value="price-desc">Maior preço</option><option value="discount-desc">Maior desconto</option>
-              </select>
-            </label>
           </div>
-          {filterChips.length > 0 && <div className="no-scrollbar mx-auto flex max-w-[1320px] gap-2 overflow-x-auto px-3 pb-2 sm:px-6 lg:px-10" aria-label="Filtros ativos">
-            {filterChips.map((chip) => <button key={chip.key} type="button" onClick={chip.remove} className="inline-flex min-h-12 shrink-0 items-center gap-1 rounded-full border border-[#1D221C] bg-white px-3 text-xs font-semibold text-[#1D221C] shadow-[2px_2px_0_#B8E600]">{chip.label}<span aria-hidden="true">×</span></button>)}
-            <button type="button" onClick={handleClearAll} className="min-h-12 shrink-0 px-2 text-xs font-bold underline">Limpar tudo</button>
-          </div>}
-        </div>}
+        )}
 
         {view === 'catalog' ? (
           <CatalogView
@@ -911,6 +933,7 @@ function HazeApp() {
             <HeroSearch
               query={query}
               departments={departments}
+              activeDepartment={activeDepartment}
               totalCount={products.length}
               filteredCount={filteredProducts.length}
               onQueryChange={(val) => handleQueryChange(val, true, true)}
@@ -921,28 +944,32 @@ function HazeApp() {
               }}
             />
 
-            <section
-              id="garimpos"
-              className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-16"
-            >
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-5 border-b border-[#E4E2DA] mb-8">
-                <div>
-                  <h2 className="font-display font-bold text-2xl sm:text-3xl tracking-[-0.025em] text-[#141413]">
-                    Destaques do catálogo
-                  </h2>
-                  <p className="text-sm text-[#5C5B57] mt-1">
-                    Peças reais com estoque confirmado nas lojas listadas.
-                  </p>
-                </div>
+            <BrandQuickFilter
+              brands={brands}
+              activeBrands={activeBrands}
+              onToggleBrand={handleToggleBrand}
+              onClearBrands={() => {
+                setActiveBrands([]);
+                setCurrentPage(1);
+              }}
+            />
 
-                {products.length > 0 && (
+            <section id="garimpos" className="haze-paper-texture border-y-[3px] border-black">
+              <div className="mx-auto max-w-[1320px] px-4 py-12 sm:px-6 sm:py-16 lg:px-10">
+              <div className="mb-8 flex flex-col justify-between gap-3 border-b-[3px] border-black pb-5 sm:flex-row sm:items-end">
+                <div>
+                  <p className="mb-2 font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#5C5B57]">{'Acervo / sele\u00e7\u00e3o da casa'}</p>
+                  <h2 className="font-display text-3xl font-black uppercase leading-none tracking-[-0.035em] text-black sm:text-4xl">{'Pe\u00e7as na arara'}</h2>
+                  <p className="mt-2 font-mono text-[11px] uppercase tracking-wide text-[#181A18]/75">Grade confirmada. Sem papo, sem vitrine.</p>
+                </div>
+                {filteredProducts.length > 0 && (
                   <button
                     type="button"
                     onClick={() => {
-                      handleClearAll();
+                      setCurrentPage(1);
                       openCatalogView();
                     }}
-                    className="text-sm font-medium text-[#141413] inline-flex items-center gap-1.5 hover:underline underline-offset-4 cursor-pointer self-start sm:self-auto whitespace-nowrap"
+                    className="inline-flex min-h-12 items-center gap-2 border-2 border-black bg-[#B8E600] px-4 font-mono text-xs font-bold uppercase text-black shadow-[4px_4px_0_#FF1E8A] transition-transform hover:-translate-y-0.5 cursor-pointer self-start sm:self-auto whitespace-nowrap"
                   >
                     Ver tudo
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -951,28 +978,29 @@ function HazeApp() {
               </div>
 
               {loading ? (
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-4 sm:gap-6">
+                <div className="grid grid-cols-2 gap-4 md:grid-cols-3 sm:gap-6">
                   {[1, 2, 3, 4, 5, 6].map((n) => (
                     <div key={n} className="space-y-3">
-                      <div className="aspect-[4/5] w-full bg-[#EFECE6] rounded-xl animate-pulse" />
-                      <div className="h-3 w-1/3 bg-[#EFECE6] rounded animate-pulse" />
-                      <div className="h-4 w-5/6 bg-[#EFECE6] rounded animate-pulse" />
+                      <div className="aspect-[4/5] w-full border-2 border-black bg-[#E8E6DE] shadow-[4px_4px_0_#B8E600] animate-pulse" />
+                      <div className="h-3 w-1/3 bg-[#D9D7CE] animate-pulse" />
+                      <div className="h-4 w-5/6 bg-[#D9D7CE] animate-pulse" />
                     </div>
                   ))}
                 </div>
               ) : products.length === 0 ? (
-                <div className="bg-white border border-[#E4E2DA] rounded-2xl p-10 sm:p-14 text-center">
-                  <h3 className="font-display font-bold text-2xl text-[#141413] mb-2">
-                    Catálogo em preparação
-                  </h3>
-                  <p className="text-sm text-[#5C5B57] max-w-md mx-auto">
-                    As peças e grades reais das lojas estão sendo atualizadas. Assim que entrarem,
-                    você poderá filtrar pelo seu tamanho aqui.
-                  </p>
+                <div className="border-[3px] border-black bg-[#F7F5EE] p-10 text-center shadow-[6px_6px_0_#B8E600] sm:p-14">
+                  <h3 className="mb-2 font-display text-2xl font-black uppercase text-black">Acervo em preparo</h3>
+                  <p className="mx-auto max-w-md font-mono text-xs uppercase text-[#5C5B57]">{'As pe\u00e7as e grades reais das lojas est\u00e3o sendo atualizadas.'}</p>
+                </div>
+              ) : filteredProducts.length === 0 ? (
+                <div className="border-[3px] border-black bg-[#F7F5EE] p-8 shadow-[5px_5px_0_#FF1E8A] sm:p-10">
+                  <h3 className="font-display text-2xl font-black uppercase text-black">Nada nessa arara.</h3>
+                  <p className="mt-2 font-mono text-xs uppercase text-[#5C5B57]">{'Essa busca n\u00e3o achou pe\u00e7a no acervo atual.'}</p>
+                  <button type="button" onClick={handleClearAll} className="mt-5 border-2 border-black bg-[#B8E600] px-4 py-2 font-mono text-xs font-bold uppercase text-black">Limpar filtros</button>
                 </div>
               ) : (
                 <>
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-8 sm:gap-x-6 sm:gap-y-10">
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-3 sm:gap-x-6 sm:gap-y-10">
                     {featuredProducts.map((product) => (
                       <ProductCard
                         key={product.id}
@@ -987,18 +1015,18 @@ function HazeApp() {
                     <button
                       type="button"
                       onClick={() => {
-                        handleClearAll();
+                        setCurrentPage(1);
                         openCatalogView();
                       }}
-                      className="h-12 px-7 rounded-xl bg-[#B8E600] text-[#141413] text-sm sm:text-[15px] font-semibold inline-flex items-center gap-2.5 hover:bg-[#A5CF00] transition-colors cursor-pointer tabular-nums"
+                      className="inline-flex h-12 items-center gap-2.5 border-[3px] border-black bg-[#B8E600] px-6 font-mono text-xs font-black uppercase text-black shadow-[5px_5px_0_#FF1E8A] transition-transform hover:-translate-y-0.5 cursor-pointer tabular-nums"
                     >
-                      Ver catálogo completo ({products.length}{' '}
-                      {products.length === 1 ? 'peça' : 'peças'})
+                      {'Ver no cat\u00e1logo ('}{filteredProducts.length}{' pe\u00e7as'}
                       <ArrowRight className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </div>
                 </>
               )}
+              </div>
             </section>
 
             <UniverseSection

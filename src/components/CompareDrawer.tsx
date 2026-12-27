@@ -1,6 +1,7 @@
 import { Bell, Check, ChevronRight, Trash2, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { formatBRLValue } from '../lib/catalogAdapter';
+import { decodeHtmlEntities } from '../lib/htmlEntities';
 import {
   formatBrandDisplay,
   formatProductDisplayTitle,
@@ -81,10 +82,16 @@ export function CompareDrawer({
 
   const taxonomy = getProductTaxonomy(product);
   const displayBrand = formatBrandDisplay(product.brand);
-  const displayTitle = formatProductDisplayTitle(product.name);
-  const showDescription = isMeaningfulDescription(product.name, product.description);
+  const decodedName = decodeHtmlEntities(product.name);
+  const decodedDescription = decodeHtmlEntities(product.description);
+  const displayTitle = formatProductDisplayTitle(decodedName);
+  const showDescription = isMeaningfulDescription(decodedName, decodedDescription);
 
-  const sortedOffers = [...product.offers].sort((a, b) => a.price - b.price);
+  const offerTotalPrice = (offer: Product['offers'][number]) =>
+    typeof offer.pixPrice === 'number' && offer.pixPrice > 0 && offer.pixPrice < offer.price
+      ? offer.pixPrice
+      : offer.price;
+  const sortedOffers = [...product.offers].sort((a, b) => offerTotalPrice(a) - offerTotalPrice(b));
   const normalizedSelectedSizes = selectedSizes.map((size) => size.trim().toUpperCase());
   const priceOffers = normalizedSelectedSizes.length > 0
     ? sortedOffers.filter(
@@ -95,7 +102,15 @@ export function CompareDrawer({
     : sortedOffers;
   const availablePriceOffers = priceOffers.filter((offer) => offer.inStock);
   const pricePool = availablePriceOffers.length > 0 ? availablePriceOffers : priceOffers;
-  const minPrice = pricePool.length > 0 ? Math.min(...pricePool.map((offer) => offer.price)) : null;
+  const bestPriceOffer = pricePool.reduce<(typeof pricePool)[number] | null>((best, offer) => {
+    const offerPrice = offerTotalPrice(offer);
+    const bestPrice = best ? offerTotalPrice(best) : Number.POSITIVE_INFINITY;
+    return offerPrice < bestPrice ? offer : best;
+  }, null);
+  const bestPriceIsPix = Boolean(bestPriceOffer?.pixPrice && bestPriceOffer.pixPrice > 0 && bestPriceOffer.pixPrice < bestPriceOffer.price);
+  const minPrice = bestPriceOffer
+    ? (bestPriceIsPix ? bestPriceOffer.pixPrice as number : bestPriceOffer.price)
+    : null;
   const allSizes = sortSizes(
     new Set(sortedOffers.filter((o) => o.inStock).flatMap((o) => o.sizesAvailable)),
   );
@@ -130,7 +145,7 @@ export function CompareDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end"
+      className="fixed inset-0 z-50 flex justify-end bg-[#181A18]/60 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label={`Onde encontrar ${displayBrand} ${displayTitle}`}
@@ -139,17 +154,17 @@ export function CompareDrawer({
         type="button"
         onClick={onClose}
         aria-label="Fechar painel"
-        className="absolute inset-0 bg-[#141413]/45 backdrop-blur-[2px] cursor-pointer"
+        className="absolute inset-0 cursor-pointer"
       />
 
-      <div className="relative z-10 w-full max-w-2xl h-full bg-[#F7F6F2] border-l border-[#E4E2DA] flex flex-col overflow-hidden shadow-2xl">
+      <div className="fixed right-0 top-0 z-50 flex h-full w-full max-w-lg flex-col overflow-y-auto border-l-4 border-[#181A18] bg-[#F7F5EE] shadow-[-8px_0px_0px_#181A18]">
         {/* Sticky top header with clickable hierarchical breadcrumb */}
-        <div className="shrink-0 bg-white border-b border-[#E4E2DA] px-5 sm:px-6 py-4 flex items-center justify-between gap-4">
-          <nav aria-label="Categoria do produto" className="min-w-0 flex items-center gap-1.5 text-[13px]">
+        <div className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-4 border-b-2 border-[#181A18] bg-[#00C2CB] px-5 py-3.5">
+          <nav aria-label="Categoria do produto" className="flex min-w-0 items-center gap-1.5 font-mono text-xs font-bold uppercase text-[#181A18]">
             <button
               type="button"
               onClick={() => handleBreadcrumbClick(taxonomy.department, null)}
-              className="text-[#5C5B57] hover:text-[#141413] hover:underline underline-offset-4 transition-colors cursor-pointer truncate"
+              className="truncate hover:underline underline-offset-4 transition-colors cursor-pointer"
             >
               {DEPARTMENT_LABELS[taxonomy.department]}
             </button>
@@ -157,7 +172,7 @@ export function CompareDrawer({
             <button
               type="button"
               onClick={() => handleBreadcrumbClick(taxonomy.department, taxonomy.subcategory)}
-              className="text-[#141413] font-medium hover:underline underline-offset-4 transition-colors cursor-pointer truncate"
+              className="truncate hover:underline underline-offset-4 transition-colors cursor-pointer"
             >
               {SUBCATEGORY_LABELS[taxonomy.subcategory]}
             </button>
@@ -167,93 +182,78 @@ export function CompareDrawer({
             type="button"
             onClick={onClose}
             aria-label="Fechar"
-            className="h-9 w-9 rounded-full border border-[#E4E2DA] flex items-center justify-center text-[#141413] hover:bg-[#EFECE6] transition-colors cursor-pointer shrink-0"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border-2 border-[#181A18] bg-[#FFE600] text-base font-black text-[#181A18] shadow-[2px_2px_0px_#181A18] transition-colors hover:bg-[#FF5E1A] hover:text-white cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Scrollable body */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-7 space-y-8">
+        <div className="flex-1 space-y-4 p-5">
           {/* Product summary */}
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-6 items-start">
-            <div className="sm:col-span-5 aspect-[4/5] bg-white border border-[#E4E2DA] rounded-2xl overflow-hidden">
+          <div className="mb-4 flex items-start gap-4 rounded-xl border-2 border-[#181A18] bg-white p-4 shadow-[4px_4px_0px_#181A18]">
+            <div className="flex h-28 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg border-2 border-[#181A18] bg-white p-1.5">
               {product.imageUrl && product.imageUrl !== '#' ? (
                 <img
                   src={product.imageUrl}
                   alt={`${displayBrand} ${displayTitle}`}
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-contain p-3"
+                  className="h-full w-full object-contain"
                 />
               ) : (
-                <div className="w-full h-full flex items-center justify-center bg-[#EFECE6] text-sm font-medium text-[#5C5B57]">
+                <div className="w-full h-full flex items-center justify-center bg-[#F7F5EE] text-sm font-medium text-[#5C5B57]">
                   {displayBrand}
                 </div>
               )}
             </div>
 
-            <div className="sm:col-span-7 flex flex-col">
-              <p className="text-[13px] font-medium text-[#5C5B57] mb-1">
+            <div className="flex min-w-0 flex-1 flex-col">
+              <p className="mb-1 font-mono text-[10px] font-bold uppercase text-[#181A18]/60">
                 {displayBrand}
               </p>
 
-              <h2 className="font-display font-bold text-2xl sm:text-[28px] tracking-[-0.025em] leading-[1.15] text-[#141413]">
+              <h2 className="font-display text-base font-bold uppercase leading-tight text-[#181A18] sm:text-lg">
                 {displayTitle}
               </h2>
 
               {showDescription && (
-                <p className="text-sm text-[#5C5B57] leading-relaxed mt-3">
-                  {product.description}
+                <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-[#181A18]/75">
+                  {decodedDescription}
                 </p>
               )}
 
-              <div className="mt-5 pt-4 border-t border-[#E4E2DA] flex items-end justify-between gap-4">
-                <div>
-                  <p className="text-xs text-[#5C5B57] mb-0.5">
-                    {sortedOffers.length > 1 ? 'A partir de' : 'Menor preço'}
-                  </p>
-                  <p className="text-2xl sm:text-3xl font-bold text-[#141413] tracking-[-0.02em] tabular-nums">
-                    {minPrice !== null ? formatBRLValue(minPrice) : '—'}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="text-xs text-[#5C5B57]">
-                    {sortedOffers.length === 1 ? '1 loja listada' : `${sortedOffers.length} lojas listadas`}
-                  </p>
-                </div>
-              </div>
-
-              {allSizes.length > 0 && (
-                <div className="mt-5">
-                  <p className="text-xs text-[#5C5B57] mb-2">Tamanhos em estoque</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {allSizes.map((sz) => (
-                      <span
-                        key={sz}
-                        className="min-w-[36px] h-8 px-2.5 bg-white border border-[#E4E2DA] rounded-lg text-xs font-medium text-[#141413] inline-flex items-center justify-center tabular-nums"
-                      >
-                        {sz}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
+          </div>
+
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border-2 border-[#181A18] bg-[#FAF8F5] p-4 shadow-[4px_4px_0px_#181A18]">
+            <div>
+              <p className="mb-0.5 font-mono text-[10px] font-bold uppercase text-[#181A18]/60">Menor valor</p>
+              <p className="font-mono text-2xl font-black text-[#181A18] tabular-nums sm:text-3xl">
+                {minPrice !== null ? formatBRLValue(minPrice) : '—'}
+                {bestPriceIsPix && <span className="ml-2 inline-block -rotate-1 rounded border-[1.5px] border-[#181A18] bg-[#B8E600] px-2 py-0.5 align-middle font-mono text-xs font-bold uppercase">Pix</span>}
+              </p>
+              {bestPriceOffer && bestPriceIsPix && <p className="mt-1 font-mono text-xs text-[#181A18]/70">ou {formatBRLValue(bestPriceOffer.price)} no cart?o</p>}
+            </div>
+            <div>
+              <p className="mb-2 font-mono text-[10px] font-bold uppercase text-[#181A18]/60">Tamanhos em estoque</p>
+              {allSizes.length > 0 ? <div className="flex flex-wrap gap-1.5">{allSizes.map((sz) => <span key={sz} className="flex h-8 min-w-[34px] items-center justify-center rounded-md border-2 border-[#181A18] bg-white px-2 font-mono text-xs font-bold text-[#181A18] shadow-[2px_2px_0px_#181A18] tabular-nums">{sz}</span>)}</div> : <span className="font-mono text-xs text-[#181A18]/60">Sem tamanhos listados</span>}
+            </div>
+            <p className="ml-auto font-mono text-[10px] uppercase text-[#181A18]/60">{sortedOffers.length === 1 ? '1 loja listada' : `${sortedOffers.length} lojas listadas`}</p>
           </div>
 
           {/* Clean store comparison list */}
           <section>
-            <div className="flex items-baseline justify-between gap-2 pb-3 mb-4 border-b border-[#E4E2DA]">
-              <h3 className="text-[16px] font-semibold text-[#141413]">
+            <div className="mx-0 mb-2.5 flex items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-bold uppercase text-[#181A18]">
                 Onde encontrar
               </h3>
-              <span className="text-xs text-[#5C5B57]">
+              <span className="rounded border border-[#181A18] bg-[#FFE600] px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[#181A18]">
                 Comparativo por loja
               </span>
             </div>
 
             {sortedOffers.length === 0 ? (
-              <div className="bg-white border border-[#E4E2DA] rounded-xl p-5 text-sm text-[#5C5B57]">
+              <div className="bg-[#FFFFFF] border border-[#181A18] rounded-xl p-5 text-sm text-[#5C5B57]">
                 Nenhuma loja registrada para esta peça ainda.
               </div>
             ) : (
@@ -275,28 +275,28 @@ export function CompareDrawer({
                   return (
                     <div
                       key={offer.id}
-                      className="bg-white border border-[#E4E2DA] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                      className="mb-3 flex flex-col items-center justify-between gap-3 rounded-xl border-2 border-[#181A18] bg-white p-3.5 shadow-[4px_4px_0px_#181A18] transition-all hover:shadow-[6px_6px_0px_#00C2CB] sm:flex-row"
                     >
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[15px] font-semibold text-[#141413]">
+                          <span className="text-sm font-extrabold uppercase text-[#181A18]">
                             {offer.storeName}
                           </span>
                           {offer.inStock ? (
-                            <span className="text-[11px] font-medium text-[#3E5C00] bg-[#B8E600]/25 px-2 py-0.5 rounded-full">
+                            <span className="rounded border border-[#181A18] bg-[#B8E600] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[#181A18]">
                               Em estoque
                             </span>
                           ) : (
-                            <span className="text-[11px] font-medium text-[#5C5B57] bg-[#EFECE6] px-2 py-0.5 rounded-full">
+                            <span className="rounded border border-[#181A18]/40 bg-[#F7F5EE] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[#5C5B57]">
                               Indisponível
                             </span>
                           )}
                           {normalizedSelectedSizes.length > 0 && (
                             <span
-                              className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${
+                              className={`rounded border border-[#181A18]/30 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
                                 matchingSelectedSizes.length > 0
-                                  ? 'text-[#1D221C] bg-[#B8E600]/45'
-                                  : 'text-[#5C5B57] bg-[#F7F6F2]'
+                                  ? 'text-[#181A18] bg-[#B8E600]/45'
+                                  : 'text-[#5C5B57] bg-[#F7F5EE]'
                               }`}
                             >
                               {matchingSelectedSizes.length > 0
@@ -306,7 +306,7 @@ export function CompareDrawer({
                           )}
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1.5 text-[12px] text-[#5C5B57]">
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[11px] text-[#181A18]/70">
                           {offer.sizesAvailable.length > 0 && (
                             <span className="tabular-nums">
                               Tam: {sortSizes(offer.sizesAvailable).join(', ')}
@@ -314,7 +314,7 @@ export function CompareDrawer({
                           )}
                           {offer.updatedAt && (
                             <>
-                              <span className="text-[#E4E2DA]" aria-hidden="true">
+                              <span className="text-[#181A18]" aria-hidden="true">
                                 ·
                               </span>
                               <span className="tabular-nums">{offer.updatedAt}</span>
@@ -323,21 +323,21 @@ export function CompareDrawer({
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0">
-                        <div className="text-left sm:text-right tabular-nums">
-                          <div className="flex items-baseline sm:justify-end gap-1.5">
-                            <p className="text-lg font-semibold text-[#141413]">
-                              {formatBRLValue(offer.price)}
+                        <div className="flex shrink-0 items-center justify-between gap-4 sm:justify-end">
+                        <div className="text-left tabular-nums sm:text-right">
+                          <div className="flex items-baseline gap-1.5 sm:justify-end">
+                            <p className="font-mono text-base font-black text-[#181A18]">
+                              {formatBRLValue(hasValidPix && offer.pixPrice ? offer.pixPrice : offer.price)}
                             </p>
                             {hasOriginal && offer.originalPrice && (
-                              <span className="text-xs text-[#5C5B57] line-through">
+                              <span className="text-xs text-[#181A18]/45 line-through">
                                 {formatBRLValue(offer.originalPrice)}
                               </span>
                             )}
                           </div>
                           {hasValidPix && offer.pixPrice && (
-                            <p className="text-xs font-medium text-[#3E5C00]">
-                              {formatBRLValue(offer.pixPrice)} no Pix
+                            <p className="font-mono text-[11px] font-bold text-[#3E5C00]">
+                              no Pix · ou {formatBRLValue(offer.price)} no cartão
                             </p>
                           )}
                         </div>
@@ -347,16 +347,16 @@ export function CompareDrawer({
                             href={offer.storeUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className={`h-10 px-4 rounded-xl text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                            className={`inline-flex whitespace-nowrap items-center gap-1.5 rounded-lg border-2 border-[#181A18] px-3.5 py-2 font-mono text-xs font-black uppercase shadow-[3px_3px_0px_#181A18] transition-all active:translate-x-[1px] active:translate-y-[1px] ${
                               offer.inStock
-                                ? 'bg-[#B8E600] text-[#141413] hover:bg-[#A5CF00]'
-                                : 'bg-[#EFECE6] text-[#141413] hover:bg-[#E4E2DA]'
+                                ? 'bg-[#B8E600] text-[#181A18] hover:bg-[#FF5E1A] hover:text-white'
+                                : 'bg-[#F7F5EE] text-[#181A18] hover:bg-[#181A18] hover:text-white'
                             }`}
                           >
                             Ir para a loja ↗
                           </a>
                         ) : (
-                          <span className="h-10 px-3 rounded-xl bg-[#EFECE6] inline-flex items-center text-xs text-[#5C5B57]">
+                          <span className="h-10 px-3 rounded-xl bg-[#F7F5EE] inline-flex items-center text-xs text-[#5C5B57]">
                             Sem link
                           </span>
                         )}
@@ -371,7 +371,7 @@ export function CompareDrawer({
           {/* Price history — strictly hidden when < 2 real data points */}
           {hasPriceHistory && (
             <section>
-              <h3 className="text-[16px] font-semibold text-[#141413] pb-3 mb-4 border-b border-[#E4E2DA]">
+              <h3 className="text-[16px] font-semibold text-[#181A18] pb-3 mb-4 border-b border-[#181A18]">
                 Histórico de preço
               </h3>
               <PriceHistoryChart points={product.priceHistory} />
@@ -379,17 +379,17 @@ export function CompareDrawer({
           )}
 
           {/* Local price alert */}
-          <section className="bg-white border border-[#E4E2DA] rounded-2xl p-5">
+          <section className="m-0 mt-2 rounded-xl border-2 border-dashed border-[#181A18] bg-[#FFE600]/30 p-4">
             <div className="flex items-center gap-2 mb-1.5">
               <Bell className="w-4 h-4 text-[#5C5B57]" aria-hidden="true" />
-              <h3 className="text-[15px] font-semibold text-[#141413]">
+              <h3 className="font-mono text-xs font-bold uppercase text-[#181A18]">
                 Acompanhar valor neste navegador
               </h3>
             </div>
 
             {savedTarget !== null ? (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
-                <div className="flex items-start gap-2 text-sm text-[#141413]">
+              <div className="flex flex-col justify-between gap-3 pt-2 sm:flex-row sm:items-center">
+                <div className="flex items-start gap-2 text-sm text-[#181A18]">
                   <Check className="w-4 h-4 text-[#3E5C00] shrink-0 mt-0.5" />
                   <div>
                     <p>
@@ -406,15 +406,15 @@ export function CompareDrawer({
                 <button
                   type="button"
                   onClick={handleRemoveAlert}
-                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-[#E4E2DA] text-xs font-medium text-[#141413] hover:bg-[#EFECE6] transition-colors cursor-pointer shrink-0"
+                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border-2 border-[#181A18] bg-white px-3 font-mono text-xs font-bold uppercase text-[#181A18] shadow-[2px_2px_0px_#181A18] hover:bg-[#F7F5EE] transition-colors cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5 text-[#5C5B57]" />
                   Remover
                 </button>
               </div>
             ) : (
-              <form onSubmit={handleSaveAlert} className="space-y-2.5 mt-2" noValidate>
-                <p className="text-xs text-[#5C5B57]">
+              <form onSubmit={handleSaveAlert} className="mt-2 space-y-2.5" noValidate>
+                <p className="font-mono text-[11px] uppercase text-[#181A18]/70">
                   Salve um preço de referência para consultar depois.
                 </p>
                 <div className="flex gap-2">
@@ -432,12 +432,12 @@ export function CompareDrawer({
                       }}
                       placeholder="180"
                       aria-label="Valor de referência em reais"
-                      className="w-full h-10 pl-9 pr-3 bg-[#F7F6F2] border border-[#E4E2DA] rounded-xl text-sm font-medium text-[#141413] focus:outline-none focus:bg-white focus:border-[#141413] tabular-nums"
+                      className="h-10 w-full rounded-lg border-2 border-[#181A18] bg-white px-3 pl-9 font-mono text-sm font-bold text-[#181A18] shadow-[2px_2px_0px_#181A18] focus:outline-none tabular-nums"
                     />
                   </div>
                   <button
                     type="submit"
-                    className="h-10 px-5 bg-[#141413] text-[#F7F6F2] text-xs font-semibold rounded-xl hover:bg-[#2a2a28] transition-colors whitespace-nowrap cursor-pointer"
+                    className="h-10 whitespace-nowrap rounded-lg border-2 border-[#181A18] bg-[#FF5E1A] px-4 font-mono text-xs font-bold uppercase text-white shadow-[3px_3px_0px_#181A18] transition-colors hover:bg-[#181A18] cursor-pointer"
                   >
                     Salvar
                   </button>

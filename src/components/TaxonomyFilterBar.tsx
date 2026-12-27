@@ -80,7 +80,7 @@ export function TaxonomyFilterBar({
   ];
 
   return (
-    <div className="space-y-4 text-[#1D221C]">
+    <div className="space-y-4 text-[#181A18]">
       {departments.length > 0 && (
         <div className="flex flex-col sm:flex-row sm:items-center gap-2">
           <span className="text-xs font-medium shrink-0 sm:w-28">Departamento</span>
@@ -89,10 +89,10 @@ export function TaxonomyFilterBar({
               type="button"
               aria-pressed={activeDepartment === null}
               onClick={() => onSelectDepartment(null)}
-              className={`h-9 px-3.5 text-[13px] font-medium rounded-full border transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+              className={`h-9 px-3.5 text-[13px] font-medium rounded-xl border transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
                 activeDepartment === null
-                  ? 'bg-[#1D221C] text-[#F7F6F2] border-[#1D221C]'
-                  : 'bg-white text-[#1D221C] border-[#1D221C]/15 hover:border-[#1D221C]/40'
+                  ? 'bg-[#B8E600] text-[#181A18] border-2 border-[#181A18] shadow-[3px_3px_0px_#181A18]'
+                  : 'bg-[#FFFFFF] text-[#181A18] border-2 border-[#181A18] hover:bg-[#B8E600] hover:shadow-[3px_3px_0_#181A18]'
               }`}
             >
               Tudo <span className="ml-1.5 text-xs opacity-70">{totalCount}</span>
@@ -105,10 +105,10 @@ export function TaxonomyFilterBar({
                   type="button"
                   aria-pressed={selected}
                   onClick={() => onSelectDepartment(selected ? null : department.key)}
-                  className={`h-9 px-3.5 text-[13px] font-medium rounded-full border transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+                  className={`h-9 px-3.5 text-[13px] font-medium rounded-xl border transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
                     selected
-                      ? 'bg-[#1D221C] text-[#F7F6F2] border-[#1D221C]'
-                      : 'bg-white text-[#1D221C] border-[#1D221C]/15 hover:border-[#1D221C]/40'
+                      ? 'bg-[#B8E600] text-[#181A18] border-2 border-[#181A18] shadow-[3px_3px_0px_#181A18]'
+                      : 'bg-[#FFFFFF] text-[#181A18] border-2 border-[#181A18] hover:bg-[#B8E600] hover:shadow-[3px_3px_0_#181A18]'
                   }`}
                 >
                   {DEPARTMENT_LABELS[department.key]}
@@ -121,7 +121,7 @@ export function TaxonomyFilterBar({
       )}
 
       {visibleSubcategories.length > 0 && (
-        <div className="flex flex-col sm:flex-row sm:items-start gap-2 pt-3 border-t border-[#1D221C]/10">
+        <div className="flex flex-col sm:flex-row sm:items-start gap-2 pt-3 border-t border-[#181A18]/10">
           <span className="text-xs font-medium shrink-0 sm:w-28 sm:pt-2">Subcategorias</span>
           <div className="flex flex-wrap items-center gap-1.5">
             {visibleSubcategories.map((subcategory) => {
@@ -132,10 +132,10 @@ export function TaxonomyFilterBar({
                   type="button"
                   aria-pressed={selected}
                   onClick={() => onToggleSubcategory(subcategory.key)}
-                  className={`h-8 px-3 text-xs font-medium rounded-full border transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+                  className={`h-8 px-3 text-xs font-medium rounded-xl border transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
                     selected
-                      ? 'bg-[#B8E600] text-[#1D221C] border-[#1D221C]/20 font-semibold'
-                      : 'bg-transparent text-[#1D221C] border-[#1D221C]/15 hover:bg-[#F7F6F2]'
+                      ? 'bg-[#00C2CB] text-[#181A18] border-[#181A18]/20 font-semibold'
+                      : 'bg-transparent text-[#181A18] border-[#181A18]/15 hover:bg-[#F7F5EE]'
                   }`}
                 >
                   {SUBCATEGORY_LABELS[subcategory.key]} ({subcategory.count})
@@ -156,7 +156,7 @@ export function TaxonomyFilterBar({
       )}
 
       {brandOptions.length > 0 && (
-        <div className="flex flex-col sm:flex-row sm:items-start gap-2 pt-3 border-t border-[#1D221C]/10">
+        <div className="flex flex-col sm:flex-row sm:items-start gap-2 pt-3 border-t border-[#181A18]/10">
           <span className="text-xs font-medium shrink-0 sm:w-28 sm:pt-2">Marcas</span>
           <div className="flex flex-wrap items-center gap-1.5">
             {brandOptions.map((brand) => {
@@ -169,12 +169,12 @@ export function TaxonomyFilterBar({
                   aria-pressed={selected}
                   disabled={disabled}
                   onClick={() => onToggleBrand(brand.key)}
-                  className={`h-8 px-3 text-xs font-medium rounded-full border transition-colors whitespace-nowrap tabular-nums ${
+                  className={`h-8 px-3 text-xs font-medium rounded-xl border transition-colors whitespace-nowrap tabular-nums ${
                     selected
-                      ? 'bg-[#B8E600] text-[#1D221C] border-[#1D221C]/20 font-semibold cursor-pointer'
+                      ? 'bg-[#00C2CB] text-[#181A18] border-[#181A18]/20 font-semibold cursor-pointer'
                       : disabled
-                        ? 'bg-[#F7F6F2] text-[#1D221C]/35 border-[#1D221C]/10 cursor-not-allowed'
-                        : 'bg-white text-[#1D221C] border-[#1D221C]/15 hover:border-[#1D221C]/40 cursor-pointer'
+                        ? 'bg-[#F7F5EE] text-[#181A18]/35 border-[#181A18]/10 cursor-not-allowed'
+                        : 'bg-[#FFFFFF] text-[#181A18] border-2 border-[#181A18] hover:bg-[#B8E600] hover:shadow-[3px_3px_0_#181A18] cursor-pointer'
                   }`}
                 >
                   {brand.key} ({brand.count})
@@ -186,7 +186,7 @@ export function TaxonomyFilterBar({
       )}
 
       {SIZE_GROUP_ORDER.some((group) => availableSizes[group].length > 0 || activeSizes[group].length > 0) && (
-        <div className="flex flex-col sm:flex-row sm:items-start gap-2 pt-3 border-t border-[#1D221C]/10">
+        <div className="flex flex-col sm:flex-row sm:items-start gap-2 pt-3 border-t border-[#181A18]/10">
           <span className="text-xs font-medium shrink-0 sm:w-28 sm:pt-2">Tamanhos em estoque</span>
           <div className="min-w-0 flex-1 space-y-3">
             {SIZE_GROUP_ORDER.map((group) => {
@@ -195,13 +195,13 @@ export function TaxonomyFilterBar({
                 .map((size) => ({ size, count: 0 }))];
               if (options.length === 0) return null;
               return <div key={group} className="flex flex-wrap items-center gap-1.5">
-                <span className="w-full text-[11px] font-medium text-[#1D221C]/65">{SIZE_GROUP_LABELS[group]}</span>
+                <span className="w-full text-[11px] font-medium text-[#181A18]/65">{SIZE_GROUP_LABELS[group]}</span>
                 {options.map(({ size, count }) => {
                   const selected = activeSizes[group].includes(size);
                   const disabled = count === 0 && !selected;
                   return <button key={size} type="button" aria-pressed={selected} disabled={disabled}
                     onClick={() => onToggleSize(group, size)}
-                    className={`min-w-[48px] h-9 px-2.5 text-xs font-medium rounded-lg border transition-colors tabular-nums whitespace-nowrap ${selected ? 'bg-[#B8E600] text-[#1D221C] border-[#1D221C]/20 font-semibold cursor-pointer' : disabled ? 'bg-[#F7F6F2] text-[#1D221C]/35 border-[#1D221C]/10 cursor-not-allowed' : 'bg-white text-[#1D221C] border-[#1D221C]/15 hover:border-[#1D221C]/40 cursor-pointer'}`}>
+                    className={`min-w-[48px] h-9 px-2.5 text-xs font-medium rounded-xl border transition-colors tabular-nums whitespace-nowrap ${selected ? 'bg-[#00C2CB] text-[#181A18] border-[#181A18]/20 font-semibold cursor-pointer' : disabled ? 'bg-[#F7F5EE] text-[#181A18]/35 border-[#181A18]/10 cursor-not-allowed' : 'bg-[#FFFFFF] text-[#181A18] border-2 border-[#181A18] hover:bg-[#B8E600] hover:shadow-[3px_3px_0_#181A18] cursor-pointer'}`}>
                     {size} ({count})
                   </button>;
                 })}

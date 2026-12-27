@@ -3,6 +3,8 @@ import { useState, type FormEvent } from 'react';
 import hazeWordmark from '../assets/images/haze-wordmark-drip.png';
 import { SUBCATEGORY_LABELS, type Department, type Subcategory } from '../types';
 
+const MARQUEE_TEXT = 'HAZE_CATALOGO_V1.0 \u2022 GARIMPO REAL DE SURF & SKATE';
+
 const SHOP_MENU_COLUMNS: {
   title: string;
   department: Department;
@@ -70,8 +72,15 @@ export function Header({
           setMobileShopOpen(null);
         }
       }}
-      className="sticky top-0 z-40 bg-[#F7F6F2]/95 backdrop-blur-sm border-b border-[#E4E2DA]"
+      className="haze-paper-texture sticky top-0 z-40 border-b-2 border-[#181A18] bg-[#F7F5EE] "
     >
+      <div className="flex h-6 overflow-hidden border-b-2 border-[#181A18] bg-[#00C2CB] text-black">
+        <p className="sr-only">{MARQUEE_TEXT}</p>
+        <div aria-hidden="true" className="haze-marquee flex h-full w-max items-center font-mono text-xs font-bold uppercase tracking-wider">
+          <span className="whitespace-nowrap pr-10">{MARQUEE_TEXT}</span>
+          <span className="whitespace-nowrap pr-10">{MARQUEE_TEXT}</span>
+        </div>
+      </div>
       <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-10 h-[68px] flex items-center justify-between gap-6">
         {/* Zone 1: Clean single-element wordmark */}
         <button
@@ -89,7 +98,7 @@ export function Header({
         {/* Zone 2: Concise single-line navigation links */}
         <nav
           aria-label="Navega&#231;&#227;o principal"
-          className="hidden md:flex h-full items-center gap-7 font-display text-[16px] font-bold uppercase tracking-wide text-[#1D221C]"
+          className="hidden md:flex h-full items-center gap-7 font-display text-[16px] font-bold uppercase tracking-wide text-[#181A18]"
         >
           <div
             className="relative flex h-full items-center"
@@ -101,7 +110,7 @@ export function Header({
               aria-haspopup="true"
               aria-expanded={shopOpen}
               aria-controls="shop-mega-menu"
-              className="inline-flex h-full items-center gap-1 hover:text-[#141413] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex h-full items-center gap-1 border-x-2 border-transparent px-2 hover:border-black hover:bg-[#00C2CB] hover:text-[#181A18] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               Shop
               <ChevronDown className={`h-4 w-4 transition-transform ${shopOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
@@ -111,7 +120,7 @@ export function Header({
             type="button"
             onMouseEnter={() => setShopOpen(false)}
             onClick={() => handleNavClick('universos')}
-            className="h-full hover:text-[#141413] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="h-full border-x-2 border-transparent px-2 hover:border-black hover:bg-[#00C2CB] hover:text-[#181A18] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             Departamentos
           </button>
@@ -119,7 +128,7 @@ export function Header({
             type="button"
             onMouseEnter={() => setShopOpen(false)}
             onClick={() => handleNavClick('manifesto')}
-            className="h-full hover:text-[#141413] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="h-full border-x-2 border-transparent px-2 hover:border-black hover:bg-[#00C2CB] hover:text-[#181A18] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             Sobre
           </button>
@@ -138,8 +147,8 @@ export function Header({
             aria-expanded={searchOpen}
             className={`h-10 px-3.5 border-2 text-[13px] font-bold uppercase inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               searchOpen
-                ? 'bg-[#141413] text-[#F7F6F2] border-[#141413]'
-                : 'bg-[#F7F6F2] text-[#1D221C] border-[#1D221C] hover:bg-[#B8E600]'
+                ? 'bg-black text-[#F7F5EE] border-black shadow-[3px_3px_0_#FF1E8A]'
+                : 'rounded-lg bg-[#FFE600] text-[#181A18] border-[#181A18] shadow-[3px_3px_0px_#181A18] hover:bg-[#00C2CB] active:translate-x-[1px] active:translate-y-[1px]'
             }`}
           >
             {searchOpen ? <X className="w-4 h-4" /> : <Search className="w-4 h-4" />}
@@ -155,7 +164,7 @@ export function Header({
             }}
             aria-label="Abrir menu"
             aria-expanded={menuOpen}
-            className="md:hidden h-10 w-10 border-2 border-[#1D221C] bg-[#F7F6F2] text-[#1D221C] inline-flex items-center justify-center hover:bg-[#B8E600] transition-colors cursor-pointer shrink-0"
+            className="md:hidden h-10 w-10 border-2 border-black bg-[#F7F5EE] text-black shadow-[3px_3px_0_#00C2CB] inline-flex items-center justify-center hover:bg-[#00C2CB] transition-colors cursor-pointer shrink-0"
           >
             {menuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
           </button>
@@ -165,12 +174,12 @@ export function Header({
       <div
         id="shop-mega-menu"
         aria-hidden={!shopOpen}
-        className={`hidden md:block absolute left-0 top-full z-50 w-full border-y-2 border-[#1D221C] bg-[#F7F6F2] shadow-[0_8px_18px_rgba(29,34,28,0.14)] transition-[opacity,visibility] duration-200 motion-reduce:transition-none ${shopOpen ? 'visible opacity-100' : 'invisible opacity-0 pointer-events-none'}`}
+        className={`hidden md:block absolute left-0 top-full z-50 w-full border-y-2 border-black bg-[#F7F5EE] shadow-[6px_6px_0_#00C2CB] transition-[opacity,visibility] duration-200 motion-reduce:transition-none ${shopOpen ? 'visible opacity-100' : 'invisible opacity-0 pointer-events-none'}`}
       >
         <div className="mx-auto grid max-w-7xl grid-cols-2 gap-8 px-6 py-8 md:grid-cols-6 lg:px-10">
           {SHOP_MENU_COLUMNS.map((column) => (
             <section key={column.title} className="min-w-0">
-              <h2 className="mb-4 text-xs font-black uppercase tracking-wider text-[#1D221C]">
+              <h2 className="mb-4 text-xs font-black uppercase tracking-wider text-[#181A18]">
                 {column.title}
               </h2>
               <ul className="space-y-2.5">
@@ -180,7 +189,7 @@ export function Header({
                       type="button"
                       tabIndex={shopOpen ? 0 : -1}
                       onClick={() => handleShopCategoryClick(column.department, [subcategory])}
-                      className="text-left text-sm text-[#5C5B57] transition-colors hover:text-[#1D221C] hover:underline underline-offset-4 cursor-pointer"
+                      className="text-left text-sm text-[#5C5B57] transition-colors hover:text-[#181A18] hover:underline underline-offset-4 cursor-pointer"
                     >
                       {SUBCATEGORY_LABELS[subcategory]}
                     </button>
@@ -191,7 +200,7 @@ export function Header({
                 type="button"
                 tabIndex={shopOpen ? 0 : -1}
                 onClick={() => handleShopCategoryClick(column.department, column.subcategories)}
-                className="mt-5 text-xs font-black uppercase tracking-wide text-[#1D221C] underline decoration-2 underline-offset-4 hover:text-[#5C5B57] cursor-pointer"
+                className="mt-5 text-xs font-black uppercase tracking-wide text-[#181A18] underline decoration-2 underline-offset-4 hover:text-[#5C5B57] cursor-pointer"
               >
                 Ver tudo
               </button>
@@ -201,7 +210,7 @@ export function Header({
       </div>
 
       {searchOpen && (
-        <div className="border-t border-[#E4E2DA] bg-white">
+        <div className="haze-paper-texture border-t-2 border-black bg-[#F7F5EE]">
           <form
             onSubmit={handleFormSubmit}
             className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-10 py-3 flex items-center gap-2.5"
@@ -215,12 +224,12 @@ export function Header({
               autoFocus
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Buscar marca, bermuda, jaqueta, camiseta..."
-              className="flex-1 h-11 px-4 bg-[#F7F6F2] text-[#141413] placeholder:text-[#5C5B57] text-sm rounded-lg border border-[#E4E2DA] focus:outline-none focus:border-[#141413]"
+              placeholder="Ex: Boardshort Lost, T&ecirc;nis DC, Camiseta MCD..."
+              className="h-12 flex-1 border-2 border-black bg-[#F7F5EE] px-4 font-mono text-sm text-black placeholder:text-[#5C5B57] focus:outline-none focus:ring-2 focus:ring-[#00C2CB]"
             />
             <button
               type="submit"
-              className="h-11 px-5 bg-[#141413] text-[#F7F6F2] text-sm font-medium rounded-lg hover:bg-[#2a2a28] transition-colors whitespace-nowrap cursor-pointer"
+              className="h-12 border-2 border-black bg-[#00C2CB] px-5 font-mono text-xs font-bold uppercase text-black shadow-[3px_3px_0_#FF1E8A] transition-transform hover:-translate-y-0.5 whitespace-nowrap cursor-pointer"
             >
               Buscar
             </button>
@@ -231,18 +240,18 @@ export function Header({
       {menuOpen && (
         <nav
           aria-label="Menu mobile"
-          className="md:hidden absolute left-0 top-full z-50 max-h-[calc(100dvh-68px)] w-full overflow-y-auto border-t border-[#E4E2DA] bg-white shadow-lg"
+          className="md:hidden absolute left-0 top-full z-50 max-h-[calc(100dvh-92px)] w-full overflow-y-auto border-t-2 border-black bg-[#F7F5EE] shadow-[5px_5px_0_#00C2CB]"
         >
-          <div className="max-w-[1320px] mx-auto px-4 py-3 flex flex-col divide-y divide-[#E4E2DA]">
-            <div className="border-b border-[#E4E2DA] py-2">
+          <div className="max-w-[1320px] mx-auto px-4 py-3 flex flex-col divide-y divide-[#181A18]">
+            <div className="border-b border-[#181A18] py-2">
               <p className="px-1 py-2 text-xs font-black uppercase tracking-wider text-[#5C5B57]">Shop</p>
               {SHOP_MENU_COLUMNS.map((column) => (
-                <section key={column.title} className="border-t border-[#E4E2DA]">
+                <section key={column.title} className="border-t border-[#181A18]">
                   <button
                     type="button"
                     onClick={() => setMobileShopOpen((open) => open === column.title ? null : column.title)}
                     aria-expanded={mobileShopOpen === column.title}
-                    className="flex w-full items-center justify-between py-3 text-left text-sm font-bold uppercase text-[#1D221C] cursor-pointer"
+                    className="flex w-full items-center justify-between py-3 text-left text-sm font-bold uppercase text-[#181A18] cursor-pointer"
                   >
                     {column.title}
                     <ChevronDown className={`h-4 w-4 transition-transform ${mobileShopOpen === column.title ? 'rotate-180' : ''}`} aria-hidden="true" />
@@ -255,7 +264,7 @@ export function Header({
                             key={subcategory}
                             type="button"
                             onClick={() => handleShopCategoryClick(column.department, [subcategory])}
-                            className="py-1 text-left text-sm text-[#5C5B57] hover:text-[#1D221C] cursor-pointer"
+                            className="py-1 text-left text-sm text-[#5C5B57] hover:text-[#181A18] cursor-pointer"
                           >
                             {SUBCATEGORY_LABELS[subcategory]}
                           </button>
@@ -264,7 +273,7 @@ export function Header({
                       <button
                         type="button"
                         onClick={() => handleShopCategoryClick(column.department, column.subcategories)}
-                        className="mt-3 text-xs font-black uppercase tracking-wide text-[#1D221C] underline underline-offset-4 cursor-pointer"
+                        className="mt-3 text-xs font-black uppercase tracking-wide text-[#181A18] underline underline-offset-4 cursor-pointer"
                       >
                         Ver tudo
                       </button>
@@ -283,7 +292,7 @@ export function Header({
                 key={item.id}
                 type="button"
                 onClick={() => handleNavClick(item.id)}
-                className="text-left py-3 text-sm font-medium text-[#141413] hover:text-[#5C5B57] transition-colors cursor-pointer"
+                className="text-left py-3 text-sm font-medium text-[#181A18] hover:text-[#5C5B57] transition-colors cursor-pointer"
               >
                 {item.label}
               </button>
@@ -291,6 +300,7 @@ export function Header({
           </div>
         </nav>
       )}
+      <div className="haze-torn-edge" aria-hidden="true" />
     </header>
   );
 }
